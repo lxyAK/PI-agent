@@ -86,7 +86,7 @@ body {
 }
 #login form input {
 	text-align: left;
-	background: var(--dsw-static-neutral-bluish-900);
+	background: var(--pi-bg-input);
 	border-color: var(--pi-border);
 }
 #login form button {
@@ -202,7 +202,7 @@ aside {
 	color: var(--pi-text);
 }
 .nav button.active {
-	background: var(--dsw-static-neutral-bluish-800);
+	background: var(--pi-bg-item-active);
 	color: var(--pi-text);
 }
 /* 配置客户端（admin.html）侧栏的返回聊天链接 */
@@ -252,11 +252,11 @@ aside {
 	margin-bottom: 2px;
 }
 .sess:hover {
-	background: var(--dsw-static-neutral-bluish-850);
+	background: var(--pi-bg-item-hover);
 	color: var(--pi-text);
 }
 .sess.active {
-	background: var(--dsw-static-neutral-bluish-800);
+	background: var(--pi-bg-item-active);
 	color: var(--pi-text);
 }
 .sess .t {
@@ -274,6 +274,78 @@ aside {
 	color: var(--pi-ok-bright);
 	margin-right: 4px;
 	animation: pulse 1.2s ease-in-out infinite;
+}
+
+/* ---- 侧栏底部设置入口 + 外观面板（对齐 dsh AppearanceRow） ---- */
+.theme-settings {
+	position: relative;
+	border-top: 1px solid var(--pi-border-weak);
+	padding: 10px 12px;
+}
+.settings-btn {
+	display: block;
+	width: 100%;
+	padding: 9px 12px;
+	border: none;
+	border-radius: 10px;
+	background: none;
+	color: var(--pi-text-secondary);
+	font-size: 13px;
+	text-align: left;
+	cursor: pointer;
+}
+.settings-btn:hover {
+	background: var(--pi-bg-hover);
+	color: var(--pi-text);
+}
+.theme-pop {
+	position: absolute;
+	bottom: calc(100% + 6px);
+	left: 12px;
+	right: 12px;
+	background: var(--pi-bg-elevated);
+	border: 1px solid var(--pi-border);
+	border-radius: 14px;
+	box-shadow: var(--pi-shadow-pop);
+	padding: 8px;
+	z-index: 30;
+}
+.theme-pop-title {
+	font-size: 13px;
+	color: var(--pi-text);
+	padding: 6px 8px 8px;
+}
+.theme-cubes {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.theme-cube {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 9px 10px;
+	border: 1px solid transparent;
+	border-radius: 10px;
+	background: none;
+	font: inherit;
+	font-size: 13px;
+	color: var(--pi-text-secondary);
+	cursor: pointer;
+	text-align: left;
+}
+.theme-cube:hover {
+	background: var(--pi-bg-hover);
+	color: var(--pi-text);
+}
+.theme-cube.selected {
+	background: var(--pi-bg-item-active);
+	border-color: var(--pi-accent);
+	color: var(--pi-text);
+}
+.theme-cube-icon {
+	flex: none;
+	font-size: 14px;
 }
 
 main {
@@ -363,7 +435,7 @@ header span {
 	color: var(--pi-text-secondary);
 	font-size: 12px;
 	cursor: pointer;
-	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+	box-shadow: var(--pi-shadow-pop);
 }
 .jump-bottom:hover {
 	color: var(--pi-text);
@@ -730,7 +802,7 @@ input {
 	padding: 11px 14px;
 	border-radius: 12px;
 	border: 1px solid var(--pi-border);
-	background: var(--dsw-static-neutral-bluish-900);
+	background: var(--pi-bg-input);
 	color: var(--pi-text);
 	font-size: 14px;
 	outline: none;
@@ -760,7 +832,7 @@ button.send.stop {
 	background: var(--pi-error);
 }
 button.send.stop:hover {
-	background: var(--dsw-static-red-500);
+	background: var(--pi-error-strong);
 }
 button:disabled {
 	opacity: 0.45;
@@ -776,12 +848,12 @@ form.chat-form {
 	background: var(--pi-bg-bubble);
 	border: 1px solid var(--pi-border);
 	border-radius: 18px;
-	box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+	box-shadow: var(--pi-shadow-card);
 	transition: border-color 0.15s, box-shadow 0.15s;
 }
 form.chat-form:focus-within {
 	border-color: rgba(103, 158, 254, 0.5);
-	box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), 0 0 0 3px rgba(103, 158, 254, 0.12);
+	box-shadow: var(--pi-shadow-card), 0 0 0 3px rgba(103, 158, 254, 0.12);
 }
 .chat-form .input-row {
 	display: flex;
@@ -1044,7 +1116,7 @@ form.chat-form:focus-within {
 .settings-section textarea,
 .skill-editor textarea {
 	width: 100%;
-	background: var(--dsw-static-neutral-bluish-900);
+	background: var(--pi-bg-input);
 	color: var(--pi-text);
 	border: 1px solid var(--pi-border);
 	border-radius: 12px;
@@ -1183,7 +1255,7 @@ button.primary:hover {
 	font-weight: 600;
 }
 .md tr:nth-child(2n) td {
-	background: rgba(255, 255, 255, 0.02);
+	background: var(--pi-row-alt);
 }
 .md code {
 	background: var(--pi-inline-code-bg);
@@ -1224,5 +1296,5 @@ button.primary:hover {
 	margin: 0.9em 0;
 }
 .md strong {
-	color: var(--dsw-static-neutral-bluish-50);
+	color: var(--pi-text);
 }

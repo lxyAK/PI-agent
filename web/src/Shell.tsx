@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type SessionItem, type User } from "./api";
 import { ChatView } from "./ChatView";
 import { ReportCenter } from "./ReportCenter";
+import { getThemePref, setThemePref, type ThemePref } from "./theme";
 
 type Page = "chat" | "report";
 
@@ -61,10 +62,50 @@ export function Shell({ user, onLogout }: ShellProps) {
 					</button>
 				</nav>
 				{page === "chat" && <SessionSidebar />}
+				<ThemeSettings />
 			</aside>
 			<main>
 				{page === "chat" ? <ChatView /> : <ReportCenter />}
 			</main>
+		</div>
+	);
+}
+
+/** 侧栏底部设置入口：外观（主题）三选项，样式对齐 dsh AppearanceRow 的选择块 */
+function ThemeSettings() {
+	const [open, setOpen] = useState(false);
+	const [pref, setPref] = useState<ThemePref>(getThemePref());
+	const cubes: Array<{ id: ThemePref; icon: string; label: string }> = [
+		{ id: "light", icon: "☀️", label: "浅色" },
+		{ id: "dark", icon: "🌙", label: "深色" },
+		{ id: "system", icon: "🖥️", label: "跟随系统" },
+	];
+	return (
+		<div className="theme-settings">
+			{open && (
+				<div className="theme-pop">
+					<div className="theme-pop-title">外观</div>
+					<div className="theme-cubes">
+						{cubes.map((c) => (
+							<button
+								key={c.id}
+								type="button"
+								className={"theme-cube" + (pref === c.id ? " selected" : "")}
+								onClick={() => {
+									setThemePref(c.id);
+									setPref(c.id);
+								}}
+							>
+								<span className="theme-cube-icon">{c.icon}</span>
+								<span>{c.label}</span>
+							</button>
+						))}
+					</div>
+				</div>
+			)}
+			<button type="button" className="settings-btn" onClick={() => setOpen(!open)}>
+				⚙ 设置
+			</button>
 		</div>
 	);
 }

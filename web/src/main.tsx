@@ -2,9 +2,13 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./theme.css";
 import "./styles.css";
+import { applyTheme } from "./theme";
 import { api, type User } from "./api";
 import { LoginView } from "./LoginView";
 import { Shell } from "./Shell";
+
+// 首帧前应用主题偏好，避免暗/亮闪烁
+applyTheme();
 
 function App() {
 	const [user, setUser] = useState<User | null | "loading">("loading");
