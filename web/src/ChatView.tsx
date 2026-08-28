@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { api, type ChatMessage, type QueuedChat, type UploadedFile } from "./api";
+import { api, type ChatMessage, type ContextUsageInfo, type QueuedChat, type UploadedFile } from "./api";
 
 /** Markdown 渲染：/api/files 产物路径转成下载链接后交给 react-markdown（GFM 表格/删除线等） */
 function Markdown({ text }: { text: string }) {
@@ -290,6 +290,86 @@ function StatsLine({ stats }: { stats: { tokens: string; cost: string; context: 
 	);
 }
 
+/** token 数紧凑格式（dsh StatsLine.formatTokens）：<1K 原值 / <1M x.xK / ≥1M x.xM */
+function formatTokens(n: number): string {
+	const scaled = (v: number): string => (v >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10));
+	if (n < 1_000) return String(n);
+	if (n < 1_000_000) return `${scaled(n / 1_000)}K`;
+	return `${scaled(n / 1_000_000)}M`;
+}
+
+/** 圆环几何（dsh ContextMeter）：14px 视窗、2px 描边、r=5.5 */
+const CTX_RADIUS = 5.5;
+const CTX_CIRCUMFERENCE = 2 * Math.PI * CTX_RADIUS;
+
+/** 上下文容量圆环（复刻 dsh ContextMeter）：发送钮旁 14px 圆环按占用填充，点击弹占用面板 */
+function ContextMeter({ usage }: { usage?: ContextUsageInfo }) {
+	const [open, setOpen] = useState(false);
+	const rootRef = useRef<HTMLSpanElement | null>(null);
+	// 数据消失（切会话/模型或压缩后暂无估值）时收起面板
+	useEffect(() => {
+		if (!usage && open) setOpen(false);
+	}, [usage, open]);
+	// 面板外点击 / Esc 关闭
+	useEffect(() => {
+		if (!open) return;
+		const onPointerDown = (e: PointerEvent) => {
+			if (e.target instanceof Node && rootRef.current?.contains(e.target) === true) return;
+			setOpen(false);
+		};
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape") setOpen(false);
+		};
+		document.addEventListener("pointerdown", onPointerDown);
+		document.addEventListener("keydown", onKeyDown);
+		return () => {
+			document.removeEventListener("pointerdown", onPointerDown);
+			document.removeEventListener("keydown", onKeyDown);
+		};
+	}, [open]);
+	if (!usage) return null;
+	const percent = Math.min(100, Math.round(usage.percent));
+	return (
+		<span ref={rootRef} className="ctx-meter">
+			<button
+				type="button"
+				className="ctx-trigger"
+				title={`上下文已用 ${percent}%`}
+				aria-label={`上下文已用 ${percent}%`}
+				aria-haspopup="dialog"
+				aria-expanded={open}
+				onClick={() => setOpen(!open)}
+			>
+				<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden>
+					<circle className="ctx-track" cx="7" cy="7" r={CTX_RADIUS} />
+					<circle
+						className="ctx-fill"
+						cx="7"
+						cy="7"
+						r={CTX_RADIUS}
+						strokeDasharray={`${(CTX_CIRCUMFERENCE * percent) / 100} ${CTX_CIRCUMFERENCE}`}
+						transform="rotate(-90 7 7)"
+					/>
+				</svg>
+			</button>
+			{open && (
+				<div className="ctx-panel" role="dialog" aria-label="上下文用量">
+					<div className="ctx-panel-header">
+						<span>上下文已用</span>
+						<span className="ctx-percent">{percent}%</span>
+						<span className="ctx-figures">
+							~{formatTokens(usage.used)} / {formatTokens(usage.total)}
+						</span>
+					</div>
+					<div className="ctx-bar">
+						<div className="ctx-segment" style={{ width: `${percent}%` }} />
+					</div>
+				</div>
+			)}
+		</span>
+	);
+}
+
 function StreamingBubble({ s }: { s: Streaming }) {
 	return (
 		<div className="msg assistant">
@@ -350,6 +430,8 @@ export function ChatView() {
 	// TODO 计划与用量统计：UI 已就位，数据源待后端（todo 工具/usage 事件）接入；?demo 用占位数据展示
 	const [todos, setTodos] = useState<TodoItem[]>([]);
 	const [stats, setStats] = useState<{ tokens: string; cost: string; context: string } | null>(null);
+	// 上下文占用（输入栏圆环）：初始加载/切换会话/回合结束三处更新
+	const [usage, setUsage] = useState<ContextUsageInfo | undefined>(undefined);
 	useEffect(() => {
 		if (!new URLSearchParams(location.search).has("demo")) return;
 		setTodos([
@@ -375,9 +457,12 @@ export function ChatView() {
 			if (el && (force || autoFollowRef.current)) el.scrollTop = el.scrollHeight;
 		});
 
-	// 初始加载当前会话历史，并取当前会话标识（草稿键 + SSE 过滤键）
+	// 初始加载当前会话历史，并取当前会话标识（草稿键 + SSE 过滤键）与上下文占用
 	useEffect(() => {
-		api.messages().then((d) => setMessages(d.messages));
+		api.messages().then((d) => {
+			setMessages(d.messages);
+			setUsage(d.usage);
+		});
 		api.sessions()
 			.then((d) => {
 				sidRef.current = d.current ?? "";
@@ -390,8 +475,11 @@ export function ChatView() {
 	useEffect(() => {
 		const h = (e: Event) => {
 			setErrors([]);
-			const detail = (e as CustomEvent).detail as { messages?: ChatMessage[]; running?: boolean; sid?: string } | undefined;
+			const detail = (e as CustomEvent).detail as
+				| { messages?: ChatMessage[]; running?: boolean; sid?: string; usage?: ContextUsageInfo }
+				| undefined;
 			setMessages(detail?.messages ?? []);
+			setUsage(detail?.usage);
 			// 丢弃旧会话的流式残留，重置忙碌态；新会话若后台仍在生成则显示占位气泡
 			streamingRef.current = null;
 			setStreaming(null);
@@ -519,6 +607,7 @@ export function ChatView() {
 					setErrors((l) => [...l, ev.message]);
 					break;
 				case "turn_end": {
+					if (typeof ev.usage === "object" && ev.usage !== null) setUsage(ev.usage as ContextUsageInfo);
 					const s = streamingRef.current;
 					streamingRef.current = null;
 					setStreaming(null);
@@ -596,7 +685,7 @@ export function ChatView() {
 				<div className="hero">
 					<div className="hero-title">有什么可以帮你？</div>
 					<div className="hero-hint">报表 / 数据 / 文档任务会自动调用工具完成</div>
-					<InputForm busy={busy} onSubmit={submit} onStop={stop} sessionKey={sessionKey} />
+					<InputForm busy={busy} usage={usage} onSubmit={submit} onStop={stop} sessionKey={sessionKey} />
 				</div>
 			) : (
 				<>
@@ -633,7 +722,7 @@ export function ChatView() {
 					</div>
 					<div className="dock">
 						<TodoPanel todos={todos} />
-						<InputForm busy={busy} onSubmit={submit} onStop={stop} sessionKey={sessionKey} />
+						<InputForm busy={busy} usage={usage} onSubmit={submit} onStop={stop} sessionKey={sessionKey} />
 					</div>
 				</>
 			)}
@@ -643,7 +732,19 @@ export function ChatView() {
 
 const ACCEPT = ".md,.txt,.csv,.json,.log,.xml,.yml,.yaml,.html,.js,.ts,.py,.sql,.xlsx,.docx,.pdf,.png,.jpg,.jpeg,.gif,.webp,.bmp";
 
-function InputForm({ busy, onSubmit, onStop, sessionKey }: { busy: boolean; onSubmit: (t: string) => void; onStop: () => void; sessionKey: string }) {
+function InputForm({
+	busy,
+	usage,
+	onSubmit,
+	onStop,
+	sessionKey,
+}: {
+	busy: boolean;
+	usage?: ContextUsageInfo;
+	onSubmit: (t: string) => void;
+	onStop: () => void;
+	sessionKey: string;
+}) {
 	const [value, setValue] = useState("");
 	const [pending, setPending] = useState<UploadedFile[]>([]);
 	const [uploading, setUploading] = useState(false);
@@ -772,14 +873,26 @@ function InputForm({ busy, onSubmit, onStop, sessionKey }: { busy: boolean; onSu
 				<button type="button" className="chip-btn" title="模型选择（即将支持）">
 					Kimi · 默认
 				</button>
+				<ContextMeter usage={usage} />
 				<button
 					type="button"
-					className={"send-circle" + (busy ? " stop" : "")}
+					className="send-circle"
 					disabled={!busy && !value.trim()}
 					title={busy ? "停止生成" : "发送（Enter）"}
 					onClick={() => (busy ? onStop() : send())}
 				>
-					{busy ? "■" : "↑"}
+					{busy ? (
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+							<rect x="3" y="3" width="10" height="10" rx="3" fill="currentColor" />
+						</svg>
+					) : (
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+							<path
+								d="M8.3125 0.980183C8.66767 1.0531 8.97902 1.20418 9.2627 1.43233C9.48724 1.61297 9.73029 1.85793 9.97949 2.10714L14.707 6.83468L13.293 8.24874L9 3.95577V15.0417H7V3.95577L2.70703 8.24874L1.29297 6.83468L6.02051 2.10714C6.26971 1.85793 6.51277 1.61297 6.7373 1.43233C6.97662 1.23986 7.28445 1.04402 7.6875 0.980183C7.8973 0.947006 8.1031 0.95516 8.3125 0.980183Z"
+								fill="currentColor"
+							/>
+						</svg>
+					)}
 				</button>
 			</div>
 		</form>

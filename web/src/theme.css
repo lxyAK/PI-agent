@@ -66,6 +66,9 @@
 	--pi-accent: var(--dsw-static-deepseek-400); /* 业务主色（dsh 暗色态用 deepseek-400） */
 	--pi-accent-hover: var(--dsw-static-deepseek-300);
 	--pi-accent-strong: var(--dsw-static-deepseek-500);
+	/* 发送圆钮（dsh button-info-fill 对：填充 400 / 悬停 500，与 accent-hover 方向相反） */
+	--pi-send-fill: var(--dsw-static-deepseek-400);
+	--pi-send-hover: var(--dsw-static-deepseek-500);
 	--pi-accent-weak: rgba(103, 158, 254, 0.14);
 	--pi-accent-tint: rgba(103, 158, 254, 0.08);
 	--pi-ok: var(--dsw-static-green-500);
@@ -111,6 +114,9 @@
 	--pi-accent: var(--dsw-static-deepseek-500);
 	--pi-accent-hover: var(--dsw-static-deepseek-400);
 	--pi-accent-strong: var(--dsw-static-deepseek-600);
+	/* 发送圆钮（dsh button-info-fill 对：填充 500 / 悬停 400） */
+	--pi-send-fill: var(--dsw-static-deepseek-500);
+	--pi-send-hover: var(--dsw-static-deepseek-400);
 	--pi-accent-weak: rgba(65, 118, 230, 0.12);
 	--pi-accent-tint: rgba(65, 118, 230, 0.07);
 	--pi-ok: var(--dsw-static-green-500);

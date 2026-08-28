@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type SessionItem, type User } from "./api";
 import { ChatView } from "./ChatView";
-import { ReportCenter } from "./ReportCenter";
 import { getThemePref, setThemePref, type ThemePref } from "./theme";
-
-type Page = "chat" | "report";
 
 export interface ShellProps {
 	user: User;
@@ -43,7 +40,6 @@ function ago(iso: string): string {
 }
 
 export function Shell({ user, onLogout }: ShellProps) {
-	const [page, setPage] = useState<Page>("chat");
 	const [collapsed, setCollapsed] = useState(false);
 
 	return (
@@ -67,34 +63,18 @@ export function Shell({ user, onLogout }: ShellProps) {
 							«
 						</button>
 					</div>
-					{page === "chat" ? <SessionSidebar onOpenReport={() => setPage("report")} /> : <ReportNav onBack={() => setPage("chat")} />}
+					<SessionSidebar />
 					<ThemeSettings user={user} onLogout={onLogout} />
 				</aside>
 			)}
 			<main>
-				{page === "chat" ? <ChatView /> : <ReportCenter />}
+				<ChatView />
 			</main>
 		</div>
 	);
 }
 
-/** 报表页侧栏（简化：返回聊天） */
-function ReportNav({ onBack }: { onBack: () => void }) {
-	return (
-		<div className="sb-workarea">
-			<div className="sb-work-head">
-				<span className="sb-work-label">工作区</span>
-			</div>
-			<div className="sb-tree">
-				<button type="button" className="sb-node" onClick={onBack}>
-					<span className="sb-group">▾ 💬 聊天</span>
-				</button>
-			</div>
-		</div>
-	);
-}
-
-function SessionSidebar({ onOpenReport }: { onOpenReport: () => void }) {
+function SessionSidebar() {
 	const { sessions, current, running, refresh } = useSessions();
 	const [busy, setBusy] = useState(false);
 	const [query, setQuery] = useState("");
@@ -133,47 +113,40 @@ function SessionSidebar({ onOpenReport }: { onOpenReport: () => void }) {
 				<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索会话…" />
 			</div>
 			<div className="sb-tree">
-				<button type="button" className="sb-node" onClick={onOpenReport}>
-					<span className="sb-group">▾ 📊 报表任务中心</span>
-				</button>
-				{(filtered.length > 0 || !query.trim()) && (
-					<div className="sb-group-items">
-						{filtered.map((s) => (
-							<div
-								key={s.path}
-								className={"sb-sess" + (s.path === current ? " active" : "")}
-								onClick={async () => {
-									if (busy) return;
-									setBusy(true);
-									try {
-										const d = await api.openSession(s.path);
-										window.dispatchEvent(
-											new CustomEvent("session-opened", {
-												detail: { messages: d.messages, running: !!d.running, sid: s.path },
-											}),
-										);
-										refresh();
-									} catch (e) {
-										alert(String(e instanceof Error ? e.message : e));
-									} finally {
-										setBusy(false);
-									}
-								}}
-							>
-								<span className="sb-sess-name">
-									{running.includes(s.path) && (
-										<span className="run-dot" title="后台生成中">
-											●
-										</span>
-									)}
-									{s.name || "(空会话)"}
+				{filtered.map((s) => (
+					<div
+						key={s.path}
+						className={"sb-sess" + (s.path === current ? " active" : "")}
+						onClick={async () => {
+							if (busy) return;
+							setBusy(true);
+							try {
+								const d = await api.openSession(s.path);
+								window.dispatchEvent(
+									new CustomEvent("session-opened", {
+										detail: { messages: d.messages, running: !!d.running, sid: s.path, usage: d.usage },
+									}),
+								);
+								refresh();
+							} catch (e) {
+								alert(String(e instanceof Error ? e.message : e));
+							} finally {
+								setBusy(false);
+							}
+						}}
+					>
+						<span className="sb-sess-name">
+							{running.includes(s.path) && (
+								<span className="run-dot" title="后台生成中">
+									●
 								</span>
-								<span className="sb-sess-time">{ago(s.modified)}</span>
-							</div>
-						))}
-						{query.trim() && filtered.length === 0 && <div className="sb-sess-empty">无匹配会话</div>}
+							)}
+							{s.name || "(空会话)"}
+						</span>
+						<span className="sb-sess-time">{ago(s.modified)}</span>
 					</div>
-				)}
+				))}
+				{query.trim() && filtered.length === 0 && <div className="sb-sess-empty">无匹配会话</div>}
 			</div>
 		</div>
 	);

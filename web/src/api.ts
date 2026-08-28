@@ -1,4 +1,4 @@
-// 后端 API 封装：聊天走 /api（代理到 04 服务），报表走 /report-api（代理到 06 服务）
+// 后端 API 封装：聊天走 /api（代理到 04 服务）
 
 export interface User {
 	email: string;
@@ -26,16 +26,13 @@ export interface SessionItem {
 	name: string;
 	modified: string;
 	messageCount: number;
-}export interface ReportTask {
-	id: string;
-	title: string;
-	status: "queued" | "running" | "done" | "failed";
-	createdAt: number;
-	finishedAt?: number;
-	steps: string[];
-	fileUrl?: string;
-	error?: string;
-	position?: number;
+}
+
+/** 上下文占用（SDK getContextUsage）：圆环与弹层面板的数据源 */
+export interface ContextUsageInfo {
+	used: number;
+	total: number;
+	percent: number;
 }
 
 export interface SkillItem {
@@ -84,8 +81,8 @@ export const api = {
 	sessions: () => json<{ current: string | null; running: string[]; sessions: SessionItem[] }>("/api/sessions"),
 	newSession: () => json<{ ok: boolean; sessionFile?: string }>("/api/sessions/new", post()),
 	openSession: (path: string) =>
-		json<{ ok: boolean; messages: ChatMessage[]; running?: boolean }>("/api/sessions/open", post({ path })),
-	messages: () => json<{ messages: ChatMessage[] }>("/api/messages"),
+		json<{ ok: boolean; messages: ChatMessage[]; running?: boolean; usage?: ContextUsageInfo }>("/api/sessions/open", post({ path })),
+	messages: () => json<{ messages: ChatMessage[]; usage?: ContextUsageInfo }>("/api/messages"),
 	chat: (message: string) => json<{ ok: boolean; queued?: boolean; id?: string }>("/api/chat", post({ message })),
 	stop: () => json<{ ok: boolean }>("/api/stop", post({})),
 
@@ -101,9 +98,6 @@ export const api = {
 		if (!res.ok) throw new Error(data.error ?? `上传失败 (${res.status})`);
 		return { files: data.files ?? [], errors: data.errors ?? [] };
 	},
-
-	tasks: () => json<ReportTask[]>("/report-api/tasks"),
-	submitTask: (title: string) => json<{ taskId: string }>("/report-api/tasks", post({ title })),
 
 	skills: () => json<{ skills: SkillItem[]; locations: SkillLocations }>("/api/skills"),
 	toggleSkill: (name: string, enabled: boolean) =>
@@ -131,8 +125,3 @@ export const api = {
 	createSkill: (name: string, description: string, content: string) =>
 		json<{ ok: boolean }>("/api/skills/create", post({ name, description, content })),
 };
-
-/** 报表产物地址改写：后端返回 /api/files/…，经代理需走 /report-api/files/… */
-export function reportFileUrl(fileUrl: string): string {
-	return fileUrl.replace(/^\/api\//, "/report-api/");
-}

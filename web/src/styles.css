@@ -228,29 +228,9 @@ aside {
 	flex: 1;
 	overflow-y: auto;
 	padding: 0 4px 8px;
-}
-.sb-node {
-	display: block;
-	width: 100%;
-	padding: 6px 8px;
-	border: none;
-	border-radius: 8px;
-	background: none;
-	text-align: left;
-	cursor: pointer;
-}
-.sb-node:hover {
-	background: var(--pi-bg-hover);
-}
-.sb-group {
-	font-size: 12px;
-	color: var(--pi-text-secondary);
-}
-.sb-group-items {
 	display: flex;
 	flex-direction: column;
 	gap: 1px;
-	margin: 0 0 4px 10px;
 }
 .sb-sess {
 	display: flex;
@@ -335,6 +315,72 @@ aside {
 	font-size: 10px;
 	color: var(--pi-text-caption);
 	text-align: center;
+}
+/* 设置入口与外观弹层（4bc7e67 引入，448c7f9 重写时丢失，此处恢复） */
+.settings-btn {
+	display: block;
+	width: 100%;
+	padding: 9px 12px;
+	border: none;
+	border-radius: 10px;
+	background: none;
+	color: var(--pi-text-secondary);
+	font-size: 13px;
+	text-align: left;
+	cursor: pointer;
+}
+.settings-btn:hover {
+	background: var(--pi-bg-hover);
+	color: var(--pi-text);
+}
+.theme-pop {
+	position: absolute;
+	bottom: calc(100% + 6px);
+	left: 12px;
+	right: 12px;
+	background: var(--pi-bg-elevated);
+	border: 1px solid var(--pi-border);
+	border-radius: 14px;
+	box-shadow: var(--pi-shadow-pop);
+	padding: 8px;
+	z-index: 30;
+}
+.theme-pop-title {
+	font-size: 13px;
+	color: var(--pi-text);
+	padding: 6px 8px 8px;
+}
+.theme-cubes {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.theme-cube {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 9px 10px;
+	border: 1px solid transparent;
+	border-radius: 10px;
+	background: none;
+	font: inherit;
+	font-size: 13px;
+	color: var(--pi-text-secondary);
+	cursor: pointer;
+	text-align: left;
+}
+.theme-cube:hover {
+	background: var(--pi-bg-hover);
+	color: var(--pi-text);
+}
+.theme-cube.selected {
+	background: var(--pi-bg-item-active);
+	border-color: var(--pi-accent);
+	color: var(--pi-text);
+}
+.theme-cube-icon {
+	flex: none;
+	font-size: 14px;
 }
 /* 会话行"后台生成中"标记 */
 .run-dot {
@@ -967,8 +1013,7 @@ input:focus {
 input::placeholder {
 	color: var(--pi-text-caption);
 }
-button.send,
-#reportBody form button {
+button.send {
 	padding: 10px 22px;
 	border-radius: 12px;
 	border: none;
@@ -978,8 +1023,7 @@ button.send,
 	font-weight: 500;
 	cursor: pointer;
 }
-button.send:hover,
-#reportBody form button:hover {
+button.send:hover {
 	background: var(--pi-accent-hover);
 }
 button.send.stop {
@@ -1059,29 +1103,107 @@ form.chat-form:focus-within {
 	background: var(--pi-bg-hover);
 	color: var(--pi-text-secondary);
 }
+/* 发送圆钮（dsh InputBar.primary：34px 圆、info-fill 蓝、白色图标、空输入 40% 透明） */
 .send-circle {
 	margin-left: auto;
 	flex: none;
-	width: 32px;
-	height: 32px;
-	border-radius: 50%;
+	width: 34px;
+	height: 34px;
+	border-radius: 999px;
 	border: none;
-	background: var(--pi-accent);
+	background: var(--pi-send-fill);
 	color: #fff;
-	font-size: 15px;
 	cursor: pointer;
 	display: grid;
 	place-items: center;
+	transition: background-color 100ms ease;
 }
 .send-circle:hover {
-	background: var(--pi-accent-hover);
+	background: var(--pi-send-hover);
 }
 .send-circle:disabled {
 	opacity: 0.4;
-	cursor: not-allowed;
+	cursor: default;
 }
-.send-circle.stop {
-	background: var(--pi-error);
+
+/* 上下文容量圆环 + 弹层面板（dsh ContextMeter：14px 圆环、264px 面板、4px 分段条） */
+.ctx-meter {
+	position: relative;
+	display: inline-flex;
+}
+.ctx-trigger {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 28px;
+	height: 28px;
+	border: none;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--pi-text-secondary);
+	cursor: pointer;
+}
+.ctx-trigger:hover {
+	background: var(--pi-bg-item-hover);
+}
+.ctx-track {
+	fill: none;
+	stroke: var(--pi-border-strong);
+	stroke-width: 2;
+}
+.ctx-fill {
+	fill: none;
+	stroke: var(--pi-text-tertiary);
+	stroke-width: 2;
+	stroke-linecap: round;
+}
+.ctx-panel {
+	position: absolute;
+	bottom: calc(100% + 8px);
+	right: 0;
+	z-index: 100;
+	box-sizing: border-box;
+	width: 264px;
+	padding: 12px;
+	border: 1px solid var(--pi-border);
+	border-radius: 12px;
+	background: var(--pi-bg-elevated);
+	box-shadow: var(--pi-shadow-pop);
+	font-size: 12px;
+	line-height: 20px;
+	color: var(--pi-text-secondary);
+	cursor: default;
+}
+.ctx-panel-header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.ctx-percent {
+	font-weight: 500;
+	color: var(--pi-text);
+}
+.ctx-figures {
+	margin-left: auto;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	color: var(--pi-text);
+}
+.ctx-bar {
+	display: flex;
+	gap: 1px;
+	margin: 10px 0 0;
+	height: 4px;
+	border-radius: 999px;
+	background: var(--pi-bg-item-hover);
+	overflow: hidden;
+}
+.ctx-segment {
+	flex: none;
+	min-width: 2px;
+	height: 100%;
+	border-radius: 1px;
+	background: var(--pi-text-tertiary);
 }
 .chips {
 	display: flex;
@@ -1124,78 +1246,6 @@ form.chat-form:focus-within {
 .chip.error {
 	color: var(--pi-error);
 	border-color: var(--pi-error);
-}
-
-/* ---- 报表中心 ---- */
-#reportBody {
-	flex: 1;
-	overflow-y: auto;
-	padding: 24px;
-}
-#reportBody form {
-	border: none;
-	padding: 0 0 20px;
-	max-width: var(--pi-content-width);
-	margin: 0 auto;
-}
-#tasks {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	max-width: var(--pi-content-width);
-	margin: 0 auto;
-}
-.task {
-	background: var(--pi-bg-panel);
-	border: 1px solid var(--pi-border-weak);
-	border-radius: 14px;
-	padding: 14px 16px;
-}
-.task-head {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-}
-.task-title {
-	font-size: 14px;
-	flex: 1;
-}
-.badge {
-	font-size: 11px;
-	padding: 2px 10px;
-	border-radius: 8px;
-}
-.badge.queued {
-	background: rgba(245, 158, 11, 0.14);
-	color: var(--pi-warn);
-}
-.badge.running {
-	background: var(--pi-accent-weak);
-	color: var(--pi-accent);
-}
-.badge.done {
-	background: rgba(34, 197, 94, 0.14);
-	color: var(--pi-ok-bright);
-}
-.badge.failed {
-	background: rgba(242, 90, 90, 0.14);
-	color: var(--pi-error);
-}
-.steps {
-	margin: 10px 0 0;
-	padding-left: 0;
-	list-style: none;
-}
-.steps li {
-	color: var(--pi-text-caption);
-	font-size: 12px;
-	font-family: Consolas, monospace;
-	line-height: 1.9;
-}
-.task .error {
-	color: var(--pi-error);
-	font-size: 12px;
-	margin-top: 8px;
 }
 
 /* ---- 技能页 ---- */

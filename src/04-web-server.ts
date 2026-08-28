@@ -317,7 +317,7 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 				break;
 			case "agent_end":
 				// 回合真正结束——由事件驱动而非 HTTP handler；随后泵该会话自己的排队消息
-				broadcastTo(email, { type: "turn_end", sid });
+				broadcastTo(email, { type: "turn_end", sid, usage: usageOf(session) });
 				void pumpQueue(key);
 				break;
 		}
@@ -503,6 +503,15 @@ function messageHistory(session: AgentSession) {
 					: [];
 			return { role: m.role, text, ...(tools.length > 0 ? { tools } : {}) };
 		});
+}
+
+// ---- 上下文占用（输入栏圆环数据源）----
+
+/** SDK getContextUsage 转前端结构；tokens 在压缩后短暂为 null，此时不带回（前端圆环隐藏） */
+function usageOf(session: AgentSession) {
+	const u = session.getContextUsage();
+	if (!u || u.tokens === null || u.percent === null) return undefined;
+	return { used: u.tokens, total: u.contextWindow, percent: u.percent };
 }
 
 // ---- 工具事件摘要（前端工具卡片折叠态一行展示）----
@@ -817,20 +826,25 @@ const server = createServer(async (req, res) => {
 		if (!path.startsWith(dir.replaceAll("\\", "/")) && !path.startsWith(dir)) {
 			return json(400, { error: "会话路径非法" });
 		}
-		try {
-			// 旧会话若在生成中则转入后台继续跑；目标会话若后台仍在生成，running 告知前端显示"生成中"
-			const entry = await getOrCreateEntry(user!.email, SessionManager.open(path, dir, process.cwd()));
-			setActiveEntry(user!.email, entry);
-			return json(200, { ok: true, messages: messageHistory(entry.session), running: entry.session.isStreaming });
-		} catch (err) {
-			return json(400, { error: `打开会话失败: ${err instanceof Error ? err.message : String(err)}` });
+			try {
+				// 旧会话若在生成中则转入后台继续跑；目标会话若后台仍在生成，running 告知前端显示"生成中"
+				const entry = await getOrCreateEntry(user!.email, SessionManager.open(path, dir, process.cwd()));
+				setActiveEntry(user!.email, entry);
+				return json(200, {
+					ok: true,
+					messages: messageHistory(entry.session),
+					running: entry.session.isStreaming,
+					usage: usageOf(entry.session),
+				});
+			} catch (err) {
+				return json(400, { error: `打开会话失败: ${err instanceof Error ? err.message : String(err)}` });
+			}
 		}
-	}
 
-	if (req.method === "GET" && url === "/api/messages") {
-		const entry = await ensureUserSession(user!.email);
-		return json(200, { messages: messageHistory(entry.session) });
-	}
+		if (req.method === "GET" && url === "/api/messages") {
+			const entry = await ensureUserSession(user!.email);
+			return json(200, { messages: messageHistory(entry.session), usage: usageOf(entry.session) });
+		}
 
 	if (req.method === "GET" && url === "/api/events") {
 		res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
