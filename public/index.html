@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pi SDK Demo</title>
+<style>
+	:root {
+		--bg: #0f1117; --panel: #171a23; --border: #2a2f3d; --text: #e6e9f0;
+		--muted: #8b93a7; --accent: #6c8cff; --accent-weak: rgba(108,140,255,.14);
+		--error: #ff6b6b; --ok: #4cd97b;
+	}
+	* { box-sizing: border-box; }
+	body { margin: 0; font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; }
+
+	/* ---- 登录视图 ---- */
+	#login { margin: auto; text-align: center; }
+	#login h1 { font-size: 22px; margin-bottom: 6px; }
+	#login p { color: var(--muted); font-size: 13px; margin-bottom: 28px; }
+	#googleBtn { display: inline-flex; align-items: center; gap: 10px; background: #fff; color: #1f1f1f; border: none; border-radius: 10px; padding: 12px 26px; font-size: 15px; cursor: pointer; }
+	#googleBtn:hover { box-shadow: 0 0 0 3px rgba(255,255,255,.15); }
+	#loginErr { color: var(--error); font-size: 13px; margin-top: 18px; max-width: 420px; }
+
+	/* ---- 主界面 ---- */
+	#app { display: none; flex: 1; }
+	#app.on { display: flex; }
+	aside { width: 230px; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+	.user { padding: 14px 16px; border-bottom: 1px solid var(--border); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+	.avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+	.user .who { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.user a { color: var(--muted); font-size: 12px; cursor: pointer; }
+	#newChat { margin: 12px; padding: 9px; border-radius: 8px; border: 1px dashed var(--border); background: none; color: var(--text); cursor: pointer; font-size: 13px; }
+	#newChat:hover { border-color: var(--accent); color: var(--accent); }
+	#sessionList { flex: 1; overflow-y: auto; padding: 4px 8px; }
+	.sess { padding: 9px 10px; border-radius: 8px; font-size: 12px; color: var(--muted); cursor: pointer; margin-bottom: 2px; overflow: hidden; }
+	.sess:hover { background: var(--panel); color: var(--text); }
+	.sess.active { background: var(--accent-weak); color: var(--accent); }
+	.sess .t { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.sess .d { font-size: 10px; opacity: .7; }
+
+	main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+	header { padding: 12px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: baseline; gap: 10px; }
+	header h1 { margin: 0; font-size: 15px; font-weight: 600; }
+	header span { color: var(--muted); font-size: 12px; }
+	#status { margin-left: auto; font-size: 12px; color: var(--muted); }
+	#status.online { color: var(--ok); }
+
+	#chat { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+	.msg { max-width: 78%; padding: 10px 14px; border-radius: 12px; white-space: pre-wrap; word-break: break-word; line-height: 1.6; font-size: 14px; }
+	.msg.user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+	.msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+	.msg.error { align-self: stretch; max-width: 100%; background: rgba(255,107,107,.1); border: 1px solid var(--error); color: var(--error); font-size: 13px; }
+	.msg .thinking { color: var(--muted); font-size: 12px; font-style: italic; border-left: 2px solid var(--border); padding-left: 8px; margin: 4px 0 8px; white-space: pre-wrap; }
+	.tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+	.tool { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--accent-weak); color: var(--accent); border: 1px solid transparent; }
+	.tool.done { border-color: var(--ok); }
+	.tool.fail { border-color: var(--error); color: var(--error); }
+	.cursor { display: inline-block; width: 7px; height: 15px; background: var(--accent); margin-left: 2px; vertical-align: text-bottom; animation: blink .9s infinite; }
+	@keyframes blink { 50% { opacity: 0; } }
+	.msg a { color: var(--ok); }
+	form { display: flex; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--border); }
+	input { flex: 1; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 14px; outline: none; }
+	input:focus { border-color: var(--accent); }
+	button.send { padding: 11px 22px; border-radius: 10px; border: none; background: var(--accent); color: #fff; font-size: 14px; cursor: pointer; }
+	button.send:disabled { opacity: .45; cursor: not-allowed; }
+	.hint { text-align: center; color: var(--muted); font-size: 12px; margin: auto; }
+</style>
+</head>
+<body>
+
+<div id="login">
+	<h1>Pi SDK Web Demo</h1>
+	<p>@earendil-works/pi-coding-agent · 历史会话 · 报表生成</p>
+	<button id="googleBtn">
+		<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.5 2.4 30.1 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.2 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C.9 16.3 0 20 0 24s.9 7.7 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.1 0 11.3-2 15.4-5.5l-7.5-5.8c-2.1 1.4-4.8 2.3-7.9 2.3-6.4 0-11.7-3.7-13.6-9l-7.8 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
+		使用 Google 账号登录
+	</button>
+	<div id="loginErr"></div>
+</div>
+
+<div id="app">
+	<aside>
+		<div class="user">
+			<div class="avatar" id="avatar">?</div>
+			<span class="who" id="who">…</span>
+			<a id="logout">退出</a>
+		</div>
+		<button id="newChat">＋ 新会话</button>
+		<div id="sessionList"></div>
+	</aside>
+	<main>
+		<header>
+			<h1>Pi SDK Web Demo</h1>
+			<span>@earendil-works/pi-coding-agent</span>
+			<span id="status">连接中…</span>
+		</header>
+		<div id="chat"><div class="hint">开始对话吧，报表/数据类请求会自动调用工具</div></div>
+		<form id="form">
+			<input id="input" placeholder="输入消息，Enter 发送…" autocomplete="off" />
+			<button class="send" id="send" type="submit">发送</button>
+		</form>
+	</main>
+</div>
+
+<script>
+	const $ = (id) => document.getElementById(id);
+	const loginView = $("login"), app = $("app"), loginErr = $("loginErr");
+	const chat = $("chat"), form = $("form"), input = $("input"), send = $("send"), status = $("status");
+	const sessionList = $("sessionList");
+	let currentSessionFile = null;
+	let currentBubble = null, currentThinking = null, currentText = null, toolsBox = null, assistantRaw = "";
+
+	function escapeHtml(s) {
+		return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+	}
+	function linkify(s) {
+		return escapeHtml(s).replace(
+			/(\/api\/files\/[\w.-]+\.(?:xlsx|pptx))/g,
+			'<a href="$1" download>⬇ 下载 $1</a>',
+		);
+	}
+	function scrollBottom() { chat.scrollTop = chat.scrollHeight; }
+
+	function addMsg(cls, html) {
+		const div = document.createElement("div");
+		div.className = "msg " + cls;
+		div.innerHTML = html;
+		chat.appendChild(div);
+		scrollBottom();
+		return div;
+	}
+	// 历史消息渲染（user 直接显示，assistant 走链接化）
+	function renderHistory(messages) {
+		chat.innerHTML = "";
+		if (messages.length === 0) {
+			chat.innerHTML = '<div class="hint">开始对话吧，报表/数据类请求会自动调用工具</div>';
+			return;
+		}
+		for (const m of messages) {
+			if (m.role === "user") addMsg("user", escapeHtml(m.text));
+			else addMsg("assistant", linkify(m.text));
+		}
+	}
+
+	function startAssistant() {
+		currentBubble = document.createElement("div");
+		currentBubble.className = "msg assistant";
+		assistantRaw = "";
+		currentThinking = document.createElement("div");
+		currentThinking.className = "thinking";
+		currentThinking.style.display = "none";
+		toolsBox = document.createElement("div");
+		toolsBox.className = "tools";
+		currentText = document.createElement("span");
+		const cursor = document.createElement("span");
+		cursor.className = "cursor";
+		currentBubble.append(currentThinking, toolsBox, currentText, cursor);
+		chat.appendChild(currentBubble);
+		scrollBottom();
+	}
+	function finishAssistant() {
+		if (currentBubble) {
+			currentBubble.querySelector(".cursor")?.remove();
+			if (toolsBox && toolsBox.children.length === 0) toolsBox.remove();
+			if (currentThinking && !currentThinking.textContent) currentThinking.remove();
+		}
+		currentBubble = currentThinking = currentText = toolsBox = null;
+	}
+	function setBusy(b) { send.disabled = b; input.disabled = b; if (!b) input.focus(); }
+
+	// ---- 会话侧栏 ----
+	async function refreshSessions() {
+		try {
+			const data = await (await fetch("/api/sessions")).json();
+			currentSessionFile = data.current;
+			sessionList.innerHTML = "";
+			for (const s of data.sessions) {
+				const div = document.createElement("div");
+				div.className = "sess" + (s.path === currentSessionFile ? " active" : "");
+				div.innerHTML = `<span class="t">${escapeHtml(s.name || "(空会话)")}</span><span class="d">${new Date(s.modified).toLocaleString()} · ${s.messageCount} 条</span>`;
+				div.onclick = async () => {
+					if (send.disabled) return alert("正在回复中，稍后再切换");
+					const r = await fetch("/api/sessions/open", {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ path: s.path }),
+					});
+					const d = await r.json();
+					if (!r.ok) return alert(d.error);
+					renderHistory(d.messages);
+					refreshSessions();
+				};
+				sessionList.appendChild(div);
+			}
+		} catch {}
+	}
+	$("newChat").onclick = async () => {
+		if (send.disabled) return alert("正在回复中，稍后再切换");
+		await fetch("/api/sessions/new", { method: "POST" });
+		renderHistory([]);
+		refreshSessions();
+	};
+
+	// ---- SSE ----
+	const es = new EventSource("/api/events");
+	es.onopen = () => { status.textContent = "● 已连接"; status.className = "online"; };
+	es.onerror = () => { status.textContent = "○ 重连中…"; status.className = ""; };
+	es.onmessage = (e) => {
+		const ev = JSON.parse(e.data);
+		switch (ev.type) {
+			case "agent_start": startAssistant(); setBusy(true); break;
+			case "thinking_delta":
+				if (currentThinking) { currentThinking.style.display = ""; currentThinking.textContent += ev.delta; scrollBottom(); }
+				break;
+			case "text_delta":
+				if (currentText) { assistantRaw += ev.delta; currentText.innerHTML = linkify(assistantRaw); scrollBottom(); }
+				break;
+			case "tool_start": {
+				const b = document.createElement("span");
+				b.className = "tool";
+				b.textContent = "⚙ " + ev.tool;
+				toolsBox?.appendChild(b); scrollBottom();
+				break;
+			}
+			case "tool_end":
+				for (const b of toolsBox?.querySelectorAll(".tool:not(.done):not(.fail)") ?? [])
+					if (b.textContent.endsWith(ev.tool)) b.classList.add(ev.isError ? "fail" : "done");
+				break;
+			case "error": addMsg("error", "⚠ " + escapeHtml(ev.message)); break;
+			case "turn_end":
+				finishAssistant(); setBusy(false); refreshSessions();
+				break;
+		}
+	};
+
+	// ---- 发送 ----
+	form.addEventListener("submit", async (e) => {
+		e.preventDefault();
+		const text = input.value.trim();
+		if (!text) return;
+		input.value = "";
+		addMsg("user", escapeHtml(text));
+		try {
+			const res = await fetch("/api/chat", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ message: text }),
+			});
+			if (!res.ok) {
+				const d = await res.json().catch(() => ({}));
+				addMsg("error", escapeHtml(d.error ?? "请求失败 (" + res.status + ")"));
+			}
+		} catch (err) { addMsg("error", escapeHtml(String(err))); }
+	});
+
+	// ---- 登录流程：直接让浏览器导航到授权地址（302 由浏览器跟随到 Google 账号选择页）----
+	$("googleBtn").onclick = () => {
+		location.href = "/api/auth/google";
+	};
+	$("logout").onclick = async () => { await fetch("/api/auth/logout", { method: "POST" }); location.reload(); };
+
+	// ---- 初始化：查登录态 ----
+	(async () => {
+		const res = await fetch("/api/auth/me");
+		if (!res.ok) return; // 停留在登录视图
+		const { user } = await res.json();
+		app.classList.add("on");
+		loginView.style.display = "none";
+		$("who").textContent = user.name;
+		$("avatar").textContent = (user.name || "?")[0].toUpperCase();
+		// 开发模式下不存在"退出"（重启去掉 DEV_LOGIN 即恢复登录门槛）
+		if (user.dev) $("logout").style.display = "none";
+		const msgs = await (await fetch("/api/messages")).json();
+		renderHistory(msgs.messages);
+		refreshSessions();
+		input.focus();
+	})();
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+// 后端 API 封装：聊天走 /api（代理到 04 服务），报表走 /report-api（代理到 06 服务）
+
+export interface User {
+	email: string;
+	name: string;
+	dev?: boolean;
+	/** admin 才显示后台管理入口（技能/设置），由后端按 ADMIN_USERS 名单下发 */
+	role?: "admin" | "user";
+}
+
+export interface ChatMessage {
+	role: "user" | "assistant";
+	text: string;
+	/** 该条消息关联的工具调用名（历史里的工具调用轮没有正文，只有工具名） */
+	tools?: string[];
+	/** 该条消息产出的可下载文件（SSE file 事件实时收集；历史消息暂不回填） */
+	files?: Array<{ name: string; url: string }>;
+}
+
+export interface SessionItem {
+	path: string;
+	name: string;
+	modified: string;
+	messageCount: number;
+}
+
+export interface ReportTask {
+	id: string;
+	title: string;
+	status: "queued" | "running" | "done" | "failed";
+	createdAt: number;
+	finishedAt?: number;
+	steps: string[];
+	fileUrl?: string;
+	error?: string;
+	position?: number;
+}
+
+export interface SkillItem {
+	name: string;
+	description: string;
+	filePath: string;
+	scope: "project" | "global";
+	enabled: boolean;
+}
+
+export interface SkillLocations {
+	project: string[];
+	global: string[];
+}
+
+export interface UploadedFile {
+	/** 展示用原始文件名 */
+	name: string;
+	/** agent 可读文本副本的项目相对路径；图片类为空 */
+	readable: string;
+	note?: string;
+}
+
+export interface QueuedChat {
+	id: string;
+	text: string;
+}
+
+async function json<T>(url: string, init?: RequestInit): Promise<T> {
+	const res = await fetch(url, init);
+	const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+	if (!res.ok) throw new Error(data.error ?? `请求失败 (${res.status})`);
+	return data;
+}
+
+const post = (body?: unknown): RequestInit => ({
+	method: "POST",
+	headers: { "content-type": "application/json" },
+	body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+export const api = {
+	me: () => json<{ user: User | null }>("/api/auth/me"),
+	logout: () => fetch("/api/auth/logout", { method: "POST" }),
+
+	sessions: () => json<{ current: string | null; sessions: SessionItem[] }>("/api/sessions"),
+	newSession: () => json<{ ok: boolean }>("/api/sessions/new", post()),
+	openSession: (path: string) =>
+		json<{ ok: boolean; messages: ChatMessage[] }>("/api/sessions/open", post({ path })),
+	messages: () => json<{ messages: ChatMessage[] }>("/api/messages"),
+	chat: (message: string) => json<{ ok: boolean; queued?: boolean; id?: string }>("/api/chat", post({ message })),
+	stop: () => json<{ ok: boolean }>("/api/stop", post({})),
+
+	// 排队消息操作：立即执行（steer 插入或新轮）/ 全部插话 / 修改文本 / 取消排队
+	queuePromote: (id: string) => json<{ ok: boolean }>("/api/queue/promote", post({ id })),
+	queuePromoteAll: () => json<{ ok: boolean; count: number }>("/api/queue/promote-all", post({})),
+	queueUpdate: (id: string, text: string) => json<{ ok: boolean }>("/api/queue/update", post({ id, text })),
+	queueRemove: (id: string) => json<{ ok: boolean }>("/api/queue/remove", post({ id })),
+
+	upload: async (form: FormData) => {
+		const res = await fetch("/api/uploads", { method: "POST", body: form });
+		const data = (await res.json().catch(() => ({}))) as { files?: UploadedFile[]; errors?: string[]; error?: string };
+		if (!res.ok) throw new Error(data.error ?? `上传失败 (${res.status})`);
+		return { files: data.files ?? [], errors: data.errors ?? [] };
+	},
+
+	tasks: () => json<ReportTask[]>("/report-api/tasks"),
+	submitTask: (title: string) => json<{ taskId: string }>("/report-api/tasks", post({ title })),
+
+	skills: () => json<{ skills: SkillItem[]; locations: SkillLocations }>("/api/skills"),
+	toggleSkill: (name: string, enabled: boolean) =>
+		json<{ ok: boolean }>("/api/skills/toggle", post({ name, enabled })),
+
+	register: (username: string, password: string) =>
+		json<{ ok: boolean }>("/api/auth/register", post({ username, password })),
+	login: (username: string, password: string) =>
+		json<{ ok: boolean }>("/api/auth/login", post({ username, password })),
+
+	prompt: () => json<{ custom: string; isDefault: boolean }>("/api/settings/prompt"),
+	savePrompt: (custom: string) =>
+		json<{ ok: boolean }>("/api/settings/prompt", {
+			method: "PUT",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ custom }),
+		}),
+	skillContent: (name: string) => json<{ name: string; content: string }>(`/api/skills/${name}/content`),
+	saveSkillContent: (name: string, content: string) =>
+		json<{ ok: boolean }>(`/api/skills/${name}/content`, {
+			method: "PUT",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ content }),
+		}),
+	createSkill: (name: string, description: string, content: string) =>
+		json<{ ok: boolean }>("/api/skills/create", post({ name, description, content })),
+};
+
+/** 报表产物地址改写：后端返回 /api/files/…，经代理需走 /report-api/files/… */
+export function reportFileUrl(fileUrl: string): string {
+	return fileUrl.replace(/^\/api\//, "/report-api/");
+}

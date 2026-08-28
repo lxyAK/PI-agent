@@ -1,0 +1,32 @@
+{
+	"name": "pi-sdk-demo",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"models": "tsx --env-file-if-exists=.env src/03-models.ts",
+		"ask": "tsx --env-file-if-exists=.env src/01-ask.ts",
+		"tool": "tsx --env-file-if-exists=.env src/02-custom-tool.ts",
+		"web": "tsx --env-file-if-exists=.env src/04-web-server.ts",
+		"erp": "tsx --env-file-if-exists=.env src/05-erp-work-mode.ts",
+		"report": "tsx --env-file-if-exists=.env src/06-report-server.ts"
+	},
+	"dependencies": {
+		"@earendil-works/pi-coding-agent": "*",
+		"busboy": "^1.6.0",
+		"docx": "9.7.1",
+		"exceljs": "4.4.0",
+		"mammoth": "^1.12.1",
+		"pdf-parse": "^2.4.5",
+		"pdfkit": "0.20.1",
+		"playwright": "^1.62.1",
+		"pptxgenjs": "4.0.1",
+		"turndown": "^7.2.4",
+		"typebox": "1.3.7",
+		"undici": "8.10.0"
+	},
+	"devDependencies": {
+		"@types/busboy": "^1.5.4",
+		"@types/turndown": "^5.0.6",
+		"tsx": "*"
+	}
+}

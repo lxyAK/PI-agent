@@ -1,0 +1,484 @@
+import { useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { api, type ChatMessage, type QueuedChat, type UploadedFile } from "./api";
+
+/** Markdown 渲染：/api/files 产物路径转成下载链接后交给 react-markdown（GFM 表格/删除线等） */
+function Markdown({ text }: { text: string }) {
+	const md = text.replace(
+		/(^|[^[(])(\/api\/files\/[\w.-]+(?:\.xlsx|\.pptx|\.docx|\.pdf|\.html|\.md|\.txt))/g,
+		(_, prefix, url) => `${prefix}[⬇ 下载 ${url.split("/").pop()}](${url})`,
+	);
+	return (
+		<div className="md">
+			<ReactMarkdown remarkPlugins={[remarkGfm]}>{md}</ReactMarkdown>
+		</div>
+	);
+}
+
+/** 进行中的一轮：思考、工具徽章、流式文本、排队消息、产物文件 */
+interface Streaming {
+	thinking: string;
+	text: string;
+	tools: Array<{ name: string; done: boolean; fail: boolean }>;
+	queue: QueuedChat[];
+	files: Array<{ name: string; url: string }>;
+}
+
+/** 产物文件芯片行：点击即下载（url 为后端 /api/files 直链） */
+function FileChips({ files }: { files?: Array<{ name: string; url: string }> }) {
+	if (!files?.length) return null;
+	return (
+		<div className="file-chips">
+			{files.map((f) => (
+				<a key={f.url} className="file-chip" href={f.url} download>
+					⬇ {f.name}
+				</a>
+			))}
+		</div>
+	);
+}
+
+function MessageBubble({ m }: { m: ChatMessage }) {
+	// 用户消息保持纯文本（所见即所得），assistant 消息按 Markdown 渲染
+	if (m.role === "user") return <div className="msg user">{m.text}</div>;
+	// 工具调用轮：无正文只有工具名，渲染为徽标行（与流式工具徽标同款样式）
+	const tools = m.tools ?? [];
+	if (!m.text && tools.length === 0 && (m.files?.length ?? 0) === 0) return null;
+	return (
+		<div className="msg assistant">
+			{tools.length > 0 && (
+				<div className="tools">
+					{tools.map((name, i) => (
+						<span key={i} className="tool done">
+							⚙ {name}
+						</span>
+					))}
+				</div>
+			)}
+			{m.text && <Markdown text={m.text} />}
+			<FileChips files={m.files} />
+		</div>
+	);
+}
+
+/** 思考过程：默认折叠，流式时标题显示"思考中"，点击展开查看 */
+function ThinkingBlock({ text, streaming }: { text: string; streaming: boolean }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<div className="thinking-wrap">
+			<button type="button" className="thinking-header" onClick={() => setOpen(!open)}>
+				<span className={"thinking-label" + (streaming ? " pulsing" : "")}>
+					{streaming ? "🧠 思考中…" : "🧠 思考过程"}
+				</span>
+				<span className="thinking-toggle">{open ? "收起 ▲" : "展开 ▼"}</span>
+			</button>
+			{open && <div className="thinking">{text}</div>}
+		</div>
+	);
+}
+
+/** 排队消息卡片：⏳ 内容 + ⚡立即 / ✏️编辑 / ×取消；编辑为行内 textarea */
+function QueuedItem({ item }: { item: QueuedChat }) {
+	const [editing, setEditing] = useState(false);
+	const [draft, setDraft] = useState(item.text);
+	if (editing)
+		return (
+			<div className="queue-item editing">
+				<textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} autoFocus />
+				<div className="q-edit-actions">
+					<button
+						type="button"
+						className="primary"
+						onClick={async () => {
+							await api.queueUpdate(item.id, draft);
+							setEditing(false);
+						}}
+					>
+						保存
+					</button>
+					<button
+						type="button"
+						onClick={() => {
+							setDraft(item.text);
+							setEditing(false);
+						}}
+					>
+						取消
+					</button>
+				</div>
+			</div>
+		);
+	return (
+		<div className="queue-item">
+			<span className="q-mark">⊕</span>
+			<span className="q-text">{item.text}</span>
+			<span className="q-actions">
+				<button type="button" title="立即执行（插话打断当前回复优先处理）" onClick={() => void api.queuePromote(item.id)}>
+					↑
+				</button>
+				<button type="button" title="修改排队内容" onClick={() => setEditing(true)}>
+					✏️
+				</button>
+				<button type="button" title="从队列移除" onClick={() => void api.queueRemove(item.id)}>
+					🗑️
+				</button>
+			</span>
+		</div>
+	);
+}
+
+function StreamingBubble({ s }: { s: Streaming }) {
+	return (
+		<div className="msg assistant">
+			{s.thinking && <ThinkingBlock text={s.thinking} streaming={true} />}
+			{s.tools.length > 0 && (
+				<div className="tools">
+					{s.tools.map((t, i) => (
+						<span key={i} className={"tool" + (t.fail ? " fail" : t.done ? " done" : "")}>
+							⚙ {t.name}
+						</span>
+					))}
+				</div>
+			)}
+			{s.queue.length > 0 && (
+				<div className="queue-list">
+					{s.queue.map((q) => (
+						<QueuedItem key={q.id} item={q} />
+					))}
+					<button
+						type="button"
+						className="q-promote-all"
+						title="Ctrl+Enter 插话发送全部排队消息"
+						onClick={() => void api.queuePromoteAll()}
+					>
+						↑ 全部插话发送（{s.queue.length}）
+					</button>
+				</div>
+			)}
+			{s.text ? (
+				<Markdown text={s.text} />
+			) : (
+				<span className="cursor" />
+			)}
+			{s.text && <span className="cursor" />}
+			<FileChips files={s.files} />
+		</div>
+	);
+}
+
+export function ChatView() {
+	const [messages, setMessages] = useState<ChatMessage[] | "loading">("loading");
+	const [streaming, setStreaming] = useState<Streaming | null>(null);
+	const [busy, setBusy] = useState(false);
+	const [connected, setConnected] = useState(false);
+	const [errors, setErrors] = useState<string[]>([]);
+	const chatRef = useRef<HTMLDivElement>(null);
+	// 智能滚动：贴底（<32px）才跟随，用户上滚即停跟并露出"回到底部"按钮；force 时强制落底
+	const autoFollowRef = useRef(true);
+	const [showJump, setShowJump] = useState(false);
+	const onChatScroll = () => {
+		const el = chatRef.current;
+		if (!el) return;
+		const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
+		autoFollowRef.current = nearBottom;
+		setShowJump(!nearBottom);
+	};
+	const scroll = (force = false) =>
+		requestAnimationFrame(() => {
+			const el = chatRef.current;
+			if (el && (force || autoFollowRef.current)) el.scrollTop = el.scrollHeight;
+		});
+
+	// 初始加载当前会话历史
+	useEffect(() => {
+		api.messages().then((d) => setMessages(d.messages));
+	}, []);
+
+	// 侧栏切换会话的通知（携带新会话的历史消息）
+	useEffect(() => {
+		const h = (e: Event) => {
+			setErrors([]);
+			const detail = (e as CustomEvent).detail;
+			setMessages(detail ?? []);
+			scroll(true);
+		};
+		window.addEventListener("session-opened", h);
+		return () => window.removeEventListener("session-opened", h);
+	}, []);
+
+	// SSE 事件流：streamingRef 为唯一数据源（setStreaming 仅触发渲染），
+	// 避免在 setState updater 里做副作用——StrictMode 会双调用 updater 导致重复追加消息
+	const streamingRef = useRef<Streaming | null>(null);
+	useEffect(() => {
+		const es = new EventSource("/api/events");
+		es.onopen = () => setConnected(true);
+		es.onerror = () => setConnected(false);
+		es.onmessage = (e) => {
+			const ev = JSON.parse(e.data);
+			// 懒初始化：排队消息触发的新一轮没有 agent_start（无 HTTP 请求挂载），流式事件到达时自建气泡
+			const ensure = () => {
+				streamingRef.current ??= { thinking: "", text: "", tools: [], queue: [], files: [] };
+				return streamingRef.current;
+			};
+			switch (ev.type) {
+				case "agent_start":
+					streamingRef.current = { thinking: "", text: "", tools: [], queue: streamingRef.current?.queue ?? [], files: [] };
+					setStreaming(streamingRef.current);
+					setBusy(true);
+					break;
+				case "thinking_delta": {
+					const cur = ensure();
+					streamingRef.current = { ...cur, thinking: cur.thinking + ev.delta };
+					setStreaming(streamingRef.current);
+					scroll();
+					break;
+				}
+				case "text_delta": {
+					const cur = ensure();
+					streamingRef.current = { ...cur, text: cur.text + ev.delta };
+					setStreaming(streamingRef.current);
+					scroll();
+					break;
+				}
+				case "tool_start": {
+					const cur = ensure();
+					streamingRef.current = { ...cur, tools: [...cur.tools, { name: ev.tool, done: false, fail: false }] };
+					setStreaming(streamingRef.current);
+					scroll();
+					break;
+				}
+				case "tool_end": {
+					const cur = ensure();
+					const idx = cur.tools.findLastIndex((x) => x.name === ev.tool && !x.done);
+					streamingRef.current = {
+						...cur,
+						tools: cur.tools.map((t, i) => (i === idx ? { ...t, done: true, fail: !!ev.isError } : t)),
+					};
+					setStreaming(streamingRef.current);
+					break;
+				}
+				case "queue_update": {
+					const cur = ensure();
+					streamingRef.current = { ...cur, queue: ev.queue ?? [] };
+					setStreaming(streamingRef.current);
+					setBusy(true);
+					break;
+				}
+				case "file": {
+					// 产物文件：后端从工具结果提取的下载地址，收集进当前流式气泡
+					const cur = ensure();
+					if (typeof ev.url === "string" && !cur.files.some((f) => f.url === ev.url)) {
+						streamingRef.current = {
+							...cur,
+							files: [...cur.files, { name: String(ev.name ?? ev.url.split("/").pop()), url: ev.url }],
+						};
+						setStreaming(streamingRef.current);
+					}
+					break;
+				}
+				case "error":
+					setErrors((l) => [...l, ev.message]);
+					break;
+				case "turn_end": {
+					const s = streamingRef.current;
+					streamingRef.current = null;
+					setStreaming(null);
+					if (s && (s.text || s.files.length > 0)) {
+						setMessages((m) => [
+							...(Array.isArray(m) ? m : []),
+							{ role: "assistant", text: s.text, ...(s.files.length > 0 ? { files: s.files } : {}) },
+						]);
+					}
+					setBusy(false);
+					window.dispatchEvent(new Event("sessions-changed"));
+					break;
+				}
+			}
+		};
+		return () => es.close();
+	}, []);
+
+	// 排队封口：SDK 把排队轮并入同一个 agent run（agent_end 只发一次、无 user entry 事件），
+	// 无法从事件流区分轮次；好在排队发送时服务端返回 queued:true，此刻把已累积的流式文本
+	// 落袋为一条独立消息，后续排队轮的输出自然成为新的一段
+	const sealStreaming = () => {
+		const cur = streamingRef.current;
+		if (cur && (cur.text || cur.files.length > 0)) {
+			setMessages((m) => [
+				...(Array.isArray(m) ? m : []),
+				{ role: "assistant", text: cur.text, ...(cur.files.length > 0 ? { files: cur.files } : {}) },
+			]);
+			streamingRef.current = { ...cur, text: "", files: [] };
+			setStreaming(streamingRef.current);
+		}
+	};
+
+	const submit = async (text: string) => {
+		setMessages((m) => [...(Array.isArray(m) ? m : []), { role: "user", text }]);
+		// 新用户消息：恢复跟随并强制落底
+		autoFollowRef.current = true;
+		setShowJump(false);
+		scroll(true);
+		try {
+			const d = await api.chat(text);
+			if (d.queued) sealStreaming();
+		} catch (e) {
+			setErrors((l) => [...l, e instanceof Error ? e.message : String(e)]);
+		}
+	};
+
+	return (
+		<>
+			<header>
+				<h1>Pi SDK Web Demo</h1>
+				<span>@earendil-works/pi-coding-agent</span>
+				<span id="status" className={connected ? "online" : ""}>
+					{connected ? "● 已连接" : "○ 重连中…"}
+				</span>
+			</header>
+			<div id="chat" ref={chatRef} onScroll={onChatScroll}>
+				{messages === "loading" ? (
+					<div className="hint">加载中…</div>
+				) : (
+					<>
+						{messages.length === 0 && !streaming && (
+							<div className="hint">开始对话吧，报表/数据类请求会自动调用工具</div>
+						)}
+						{messages.map((m, i) => (
+							<MessageBubble key={i} m={m} />
+						))}
+						{streaming && <StreamingBubble s={streaming} />}
+						{errors.map((e, i) => (
+							<div key={i} className="msg error">
+								⚠ {e}
+							</div>
+						))}
+					</>
+				)}
+				{showJump && (
+					<button
+						type="button"
+						className="jump-bottom"
+						onClick={() => {
+							autoFollowRef.current = true;
+							setShowJump(false);
+							scroll(true);
+						}}
+					>
+						↓ 回到底部
+					</button>
+				)}
+			</div>
+			<InputForm busy={busy} onSubmit={submit} />
+		</>
+	);
+}
+
+const ACCEPT = ".md,.txt,.csv,.json,.log,.xml,.yml,.yaml,.html,.js,.ts,.py,.sql,.xlsx,.docx,.pdf,.png,.jpg,.jpeg,.gif,.webp,.bmp";
+
+function InputForm({ busy, onSubmit }: { busy: boolean; onSubmit: (t: string) => void }) {
+	const [value, setValue] = useState("");
+	const [pending, setPending] = useState<UploadedFile[]>([]);
+	const [uploading, setUploading] = useState(false);
+	const [uploadError, setUploadError] = useState("");
+	// 生成中不禁用输入：此时发送默认进入等待队列（可对排队消息 立即/编辑/取消），仅上传中禁用
+	const disabled = uploading;
+
+	const pickFiles = async (list: FileList | null) => {
+		if (!list?.length || uploading) return;
+		setUploading(true);
+		setUploadError("");
+		try {
+			const form = new FormData();
+			for (const f of list) form.append("files", f);
+			const d = await api.upload(form);
+			setPending((p) => [...p, ...d.files]);
+			if (d.errors.length) setUploadError(d.errors.join("; "));
+		} catch (e) {
+			setUploadError(e instanceof Error ? e.message : String(e));
+		} finally {
+			setUploading(false);
+		}
+	};
+
+	const send = () => {
+		const t = value.trim();
+		if (!t || disabled) return;
+		// 附件信息注入消息正文：agent 依据可读路径用 read 工具阅读内容
+		let message = t;
+		if (pending.length > 0) {
+			const lines = pending.map((f, i) => `${i + 1}. ${f.name}${f.readable ? ` → 可读文本: ${f.readable}` : "（无可读文本）"}`);
+			message = `【用户上传了 ${pending.length} 个附件】\n${lines.join("\n")}\n\n${t}`;
+		}
+		setValue("");
+		setPending([]);
+		setUploadError("");
+		onSubmit(message);
+	};
+
+	return (
+		<form
+			className="chat-form"
+			onSubmit={(e) => {
+				e.preventDefault();
+				send();
+			}}
+		>
+			{(pending.length > 0 || uploadError) && (
+				<div className="chips">
+					{pending.map((f, i) => (
+						<span key={i} className="chip" title={f.note ?? f.readable}>
+							<span className="chip-name">📎 {f.name}</span>
+							<button type="button" className="chip-x" aria-label={`移除 ${f.name}`} onClick={() => setPending((p) => p.filter((_, j) => j !== i))}>
+								×
+							</button>
+						</span>
+					))}
+					{uploadError && <span className="chip error">⚠ {uploadError}</span>}
+				</div>
+			)}
+			<div className="input-row">
+				<label className="attach-btn" title="上传附件（文档/文本/图片，单个 ≤20MB）">
+					{uploading ? "…" : "📎"}
+					<input
+						type="file"
+						multiple
+						hidden
+						accept={ACCEPT}
+						onChange={(e) => {
+							pickFiles(e.target.files);
+							e.target.value = ""; // 允许重复选择同一文件
+						}}
+					/>
+				</label>
+				<input
+					value={value}
+					disabled={uploading}
+					onChange={(e) => setValue(e.target.value)}
+					onKeyDown={(e) => {
+						// Ctrl/Cmd+Enter：插话发送全部排队消息（生成中有排队时才有意义，空队列后端返回 count:0）
+						if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+							e.preventDefault();
+							void api.queuePromoteAll();
+						}
+					}}
+					placeholder={busy ? "回复生成中，现在发送将排队等候…" : "输入消息，Enter 发送…"}
+					autoComplete="off"
+					ref={(el) => {
+						if (!disabled) el?.focus();
+					}}
+				/>
+				{busy ? (
+					<button className="send stop" type="button" title="停止当前回复并清空等待队列" onClick={() => void api.stop()}>
+						■ 停止
+					</button>
+				) : (
+					<button className="send" type="submit" disabled={disabled}>
+						发送
+					</button>
+				)}
+			</div>
+		</form>
+	);
+}

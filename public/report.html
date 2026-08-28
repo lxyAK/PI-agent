@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>报表任务中心</title>
+<style>
+	:root {
+		--bg: #0f1117; --panel: #171a23; --border: #2a2f3d; --text: #e6e9f0;
+		--muted: #8b93a7; --accent: #6c8cff; --ok: #4cd97b; --warn: #f5c451; --err: #ff6b6b;
+	}
+	* { box-sizing: border-box; }
+	body { margin: 0; font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 24px; }
+	h1 { font-size: 18px; margin: 0 0 4px; }
+	.sub { color: var(--muted); font-size: 12px; margin-bottom: 20px; }
+	form { display: flex; gap: 10px; margin-bottom: 22px; }
+	input { flex: 1; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 14px; outline: none; }
+	input:focus { border-color: var(--accent); }
+	button { padding: 11px 22px; border-radius: 10px; border: none; background: var(--accent); color: #fff; font-size: 14px; cursor: pointer; }
+	button:disabled { opacity: 0.45; cursor: not-allowed; }
+	#tasks { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
+	.task { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+	.task-head { display: flex; align-items: center; gap: 10px; }
+	.task-title { font-size: 14px; flex: 1; }
+	.badge { font-size: 11px; padding: 2px 10px; border-radius: 10px; }
+	.badge.queued { background: rgba(245,196,81,.14); color: var(--warn); }
+	.badge.running { background: rgba(108,140,255,.14); color: var(--accent); }
+	.badge.done { background: rgba(76,217,123,.14); color: var(--ok); }
+	.badge.failed { background: rgba(255,107,107,.14); color: var(--err); }
+	.steps { margin: 10px 0 0; padding-left: 0; list-style: none; }
+	.steps li { color: var(--muted); font-size: 12px; font-family: Consolas, monospace; line-height: 1.9; }
+	a.download { color: var(--ok); font-size: 13px; }
+	.error { color: var(--err); font-size: 12px; margin-top: 8px; }
+	.hint { text-align: center; color: var(--muted); font-size: 12px; margin: 40px 0; }
+</style>
+</head>
+<body>
+<h1>报表任务中心</h1>
+<div class="sub">多用户并发：内存队列 + 2 个 worker · agent 取数与分析 · 确定性代码生成 xlsx</div>
+
+<form id="form">
+	<input id="input" placeholder="报表要求，如：按产品线汇总近3个月销售额，标出环比变化最大的一条" />
+	<button type="submit">提交任务</button>
+</form>
+
+<div id="tasks"><div class="hint" id="empty">还没有任务，提交一个试试</div></div>
+
+<script>
+	const tasksEl = document.getElementById("tasks");
+	const emptyEl = document.getElementById("empty");
+	const form = document.getElementById("form");
+	const input = document.getElementById("input");
+	const send = form.querySelector("button");
+	// 前端只按 taskId 维护任务卡片，SSE 事件只做"刷新信号"，数据统一从 /api/tasks 拉取
+	const known = new Set();
+
+	function badge(t) {
+		const label = t.status === "queued" ? `排队中 #${t.position ?? "-"}` : { running: "执行中", done: "已完成", failed: "失败" }[t.status];
+		return `<span class="badge ${t.status}">${label}</span>`;
+	}
+
+	function render(list) {
+		emptyEl.style.display = list.length ? "none" : "";
+		for (const t of [...list].reverse()) {
+			let card = document.getElementById(`t-${t.id}`);
+			if (!card) {
+				card = document.createElement("div");
+				card.className = "task";
+				card.id = `t-${t.id}`;
+				tasksEl.prepend(card);
+			}
+			const steps = t.steps.map((s) => `<li>› ${s}</li>`).join("");
+			const result = t.fileUrl
+				? `<a class="download" href="${t.fileUrl}">⬇ 下载 ${t.fileUrl.split("/").pop()}</a>`
+				: t.error ? `<div class="error">⚠ ${t.error}</div>` : "";
+			card.innerHTML = `
+				<div class="task-head">
+					<span class="task-title">${t.id} · ${t.title}</span>
+					${badge(t)}
+				</div>
+				<ul class="steps">${steps}</ul>
+				${result}`;
+		}
+	}
+
+	async function refresh() {
+		try { render(await (await fetch("/api/tasks")).json()); } catch {}
+	}
+
+	// SSE 事件作为刷新触发（低延迟），轮询兜底（SSE 断开时仍能更新）
+	const es = new EventSource("/api/events");
+	es.onmessage = refresh;
+	setInterval(refresh, 3000);
+
+	form.addEventListener("submit", async (e) => {
+		e.preventDefault();
+		const title = input.value.trim();
+		if (!title) return;
+		input.value = "";
+		send.disabled = true;
+		try {
+			const res = await fetch("/api/tasks", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ title }),
+			});
+			if (!res.ok) alert((await res.json()).error ?? "提交失败");
+			await refresh();
+		} finally {
+			send.disabled = false;
+			input.focus();
+		}
+	});
+	refresh();
+</script>
+</body>
+</html>
