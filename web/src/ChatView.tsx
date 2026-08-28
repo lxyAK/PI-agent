@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, type ChatMessage, type ContextUsageInfo, type QueuedChat, type UploadedFile } from "./api";
+import { ModelSelect } from "./ModelSelect";
 
 /** Markdown 渲染：/api/files 产物路径转成下载链接后交给 react-markdown（GFM 表格/删除线等） */
 function Markdown({ text }: { text: string }) {
@@ -870,9 +871,7 @@ function InputForm({
 				<button type="button" className="chip-btn" title="访问模式（即将支持）">
 					Workspace Write
 				</button>
-				<button type="button" className="chip-btn" title="模型选择（即将支持）">
-					Kimi · 默认
-				</button>
+				<ModelSelect />
 				<ContextMeter usage={usage} />
 				<button
 					type="button"

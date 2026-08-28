@@ -1,7 +1,48 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type SessionItem, type User } from "./api";
 import { ChatView } from "./ChatView";
 import { getThemePref, setThemePref, type ThemePref } from "./theme";
+
+/* rail 图标（dsh ui-primitives ic_ds_* 同源描摹，MIT） */
+const IconPanelLeft16 = (p: { size?: number }) => (
+	<svg width={p.size ?? 16} height={p.size ?? 16} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+		<path
+			fillRule="evenodd"
+			clipRule="evenodd"
+			d="M9.67272 0.522841C10.8339 0.522841 11.76 0.522714 12.4963 0.602493C13.2453 0.683657 13.8789 0.854248 14.4264 1.25197C14.7504 1.48739 15.0355 1.77247 15.2709 2.0965C15.6686 2.64394 15.8392 3.27758 15.9204 4.02655C16.0002 4.7629 16 5.68895 16 6.85014V9.14986C16 10.3111 16.0002 11.2371 15.9204 11.9735C15.8392 12.7224 15.6686 13.3561 15.2709 13.9035C15.0355 14.2275 14.7504 14.5126 14.4264 14.748C13.8789 15.1458 13.2453 15.3163 12.4963 15.3975C11.76 15.4773 10.8339 15.4772 9.67272 15.4772H6.3273C5.16611 15.4772 4.24006 15.4773 3.50371 15.3975C2.75474 15.3163 2.1211 15.1458 1.57366 14.748C1.24963 14.5126 0.964549 14.2275 0.729131 13.9035C0.331407 13.3561 0.160817 12.7224 0.0796529 11.9735C-0.000126137 11.2371 1.25338e-09 10.3111 1.25338e-09 9.14986V6.85014C1.25329e-09 5.68895 -0.000126137 4.7629 0.0796529 4.02655C0.160817 3.27758 0.331407 2.64394 0.729131 2.0965C0.964549 1.77247 1.24963 1.48739 1.57366 1.25197C2.1211 0.854248 2.75474 0.683657 3.50371 0.602493C4.24006 0.522714 5.16611 0.522841 6.3273 0.522841H9.67272ZM5.54303 1.88715V14.1118C5.78636 14.1128 6.04709 14.1169 6.3273 14.1169H9.67272C10.8639 14.1169 11.7032 14.1164 12.3493 14.0465C12.9824 13.9779 13.3497 13.8494 13.6268 13.6482C13.8354 13.4966 14.0195 13.3125 14.1711 13.1039C14.3723 12.8268 14.5007 12.4595 14.5693 11.8264C14.6393 11.1803 14.6398 10.341 14.6398 9.14986V6.85014C14.6398 5.65896 14.6393 4.81967 14.5693 4.1736C14.5007 3.54048 14.3723 3.17318 14.1711 2.89609C14.0195 2.68747 13.8354 2.50337 13.6268 2.35179C13.3497 2.1506 12.9824 2.02212 12.3493 1.95353C11.7032 1.88358 10.8639 1.88307 9.67272 1.88307H6.3273C6.04709 1.88307 5.78636 1.8862 5.54303 1.88715ZM4.1828 1.91166C3.99125 1.9216 3.8148 1.93577 3.65076 1.95353C3.01764 2.02212 2.65034 2.1506 2.37325 2.35179C2.16463 2.50337 1.98052 2.68747 1.82895 2.89609C1.62776 3.17318 1.49928 3.54048 1.43069 4.1736C1.36074 4.81967 1.36023 5.65896 1.36023 6.85014V9.14986C1.36023 10.341 1.36074 11.1803 1.43069 11.8264C1.49928 12.4595 1.62776 12.8268 1.82895 13.1039C1.98052 13.3125 2.16463 13.4966 2.37325 13.6482C2.65034 13.8494 3.01764 13.9779 3.65076 14.0465C3.81478 14.0642 3.99127 14.0774 4.1828 14.0873V1.91166Z"
+			fill="currentColor"
+		/>
+	</svg>
+);
+const IconNewChat16 = (p: { size?: number }) => (
+	<svg width={p.size ?? 16} height={p.size ?? 16} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+		<path
+			d="M8.00003 0.3237C3.76075 0.3237 0.32373 3.76072 0.32373 8C0.32373 9.17603 0.589121 10.2922 1.0632 11.2901L1.35291 11.8989L2.5705 11.3205L2.28079 10.7117C1.89079 9.89074 1.67301 8.97167 1.67301 8C1.67301 4.50546 4.50549 1.67298 8.00003 1.67298C11.4946 1.67298 14.3271 4.50546 14.3271 8C14.3271 11.4945 11.4946 14.327 8.00003 14.327C7.28473 14.327 6.76077 14.277 6.29621 14.1487C5.83857 14.0224 5.40441 13.8109 4.88514 13.4488C4.12569 12.919 3.03778 12.7316 2.141 13.2978L2.12682 13.307L2.11264 13.3171L1.34886 13.854L1.79659 15.188L2.86122 14.4384C3.19068 14.2305 3.68325 14.2542 4.11326 14.5539C4.72789 14.9826 5.30042 15.2724 5.93762 15.4484C6.56803 15.6224 7.22776 15.6763 8.00003 15.6763C12.2393 15.6763 15.6763 12.2393 15.6763 8C15.6763 3.76072 12.2393 0.3237 8.00003 0.3237ZM7.32033 4.82535V7.32536H4.82538V8.67464H7.32033V11.1747H8.6696V8.67464H11.1747V7.32536H8.6696V4.82535H7.32033Z"
+			fill="currentColor"
+		/>
+	</svg>
+);
+const IconSearch16 = (p: { size?: number }) => (
+	<svg width={p.size ?? 16} height={p.size ?? 16} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+		<path
+			d="M11.894845 6.647401C11.894845 3.725463 9.534486 1.356779 6.623219 1.35657C3.711786 1.35657 1.351635 3.725338 1.351635 6.647401C1.351843 9.569296 3.711911 11.938273 6.623219 11.938273C9.534361 11.938064 11.894637 9.569171 11.894845 6.647401ZM13.245462 6.647401C13.245254 10.317935 10.280401 13.293613 6.623219 13.293821C2.965871 13.293821 0.000204 10.31806 0 6.647401C0 2.976574 2.965746 0 6.623219 0C10.280526 0.000205 13.245462 2.9767 13.245462 6.647401Z"
+			fill="currentColor"
+		/>
+		<path d="M16.000417 15.041079L15.044449 16.000433L11.530434 12.473588L12.486298 11.514234L16.000417 15.041079Z" fill="currentColor" />
+	</svg>
+);
+const IconSettings14 = (p: { size?: number }) => (
+	<svg width={p.size ?? 14} height={p.size ?? 14} viewBox="0 0 14 14" fill="none" aria-hidden="true">
+		<path
+			d="M12.1192 4.91016C11.9392 4.52714 11.7007 4.1292 11.4483 3.78809C11.385 3.70258 11.3517 3.68409 11.2462 3.67383C10.7419 3.6248 10.2318 3.69454 9.72662 3.64551C9.29108 3.60318 8.93739 3.40341 8.67682 3.05176C8.38762 2.66127 8.19217 2.20926 7.90338 1.81934C7.83985 1.73359 7.80848 1.71542 7.70221 1.70508C7.24758 1.6609 6.7511 1.66104 6.29791 1.70508C6.19164 1.71542 6.16027 1.73359 6.09674 1.81934C5.80775 2.20954 5.61248 2.66131 5.3233 3.05176C5.06273 3.40341 4.70904 3.60318 4.2735 3.64551C3.76831 3.69454 3.25825 3.6248 2.75397 3.67383C2.6484 3.68409 2.61509 3.70258 2.55182 3.78809C2.30019 4.12814 2.06125 4.52646 1.88092 4.91016C1.83256 5.01309 1.83242 5.04912 1.88092 5.15235C2.07954 5.57482 2.37449 5.94529 2.5733 6.36817C2.76971 6.78606 2.76964 7.21293 2.5733 7.63086C2.37462 8.05374 2.07947 8.42453 1.88092 8.84668C1.83235 8.95004 1.83257 8.98695 1.88092 9.08985C2.06098 9.47285 2.2994 9.87079 2.55182 10.2119C2.61509 10.2974 2.6484 10.3159 2.75397 10.3262C3.25879 10.3753 3.76834 10.3055 4.2735 10.3545C4.70904 10.3968 5.06273 10.5966 5.3233 10.9482C5.6125 11.3387 5.80795 11.7907 6.09674 12.1807C6.16027 12.2664 6.19164 12.2846 6.29791 12.2949C6.7511 12.339 7.24758 12.3391 7.70221 12.2949C7.80848 12.2846 7.83985 12.2664 7.90338 12.1807C8.19237 11.7905 8.38764 11.3387 8.67682 10.9482C8.93739 10.5966 9.29108 10.3968 9.72662 10.3545C10.2318 10.3055 10.7419 10.3752 11.2462 10.3262C11.3517 10.3159 11.385 10.2974 11.4483 10.2119C11.7007 9.87079 11.9391 9.47285 12.1192 9.08985C12.1675 8.98695 12.1678 8.95004 12.1192 8.84668C11.9205 8.42428 11.6255 8.05377 11.4268 7.63086C11.2305 7.21293 11.2304 6.78606 11.4268 6.36817C11.6256 5.94531 11.9207 5.5746 12.1192 5.15235C12.1677 5.04912 12.1676 5.01309 12.1192 4.91016ZM13.2051 5.66309C13.0064 6.08573 12.7114 6.45579 12.5128 6.87793C12.4642 6.98123 12.4645 7.01829 12.5128 7.1211C12.7112 7.54328 13.0064 7.91405 13.2051 8.33692C13.4015 8.75487 13.4015 9.18169 13.2051 9.59961C12.9911 10.0551 12.7109 10.5221 12.4122 10.9258C12.1522 11.277 11.7974 11.4782 11.3624 11.5205C10.8573 11.5696 10.3477 11.4999 9.84283 11.5488C9.73621 11.5592 9.70429 11.5772 9.64069 11.6631C9.35229 12.0526 9.15705 12.5044 8.86823 12.8945C8.60854 13.2452 8.25275 13.447 7.81842 13.4893C7.28749 13.5409 6.71096 13.5407 6.1817 13.4893C5.74737 13.447 5.39158 13.2452 5.1319 12.8945C4.84312 12.5045 4.64808 12.0529 4.35944 11.6631C4.29583 11.5772 4.26392 11.5592 4.15729 11.5488C3.65283 11.5 3.14295 11.5696 2.63776 11.5205C2.20274 11.4782 1.84796 11.277 1.58795 10.9258C1.28834 10.5209 1.00864 10.0543 0.794982 9.59961C0.598644 9.18169 0.598598 8.75487 0.794982 8.33692C0.993688 7.91405 1.28889 7.54328 1.48737 7.1211C1.53567 7.01829 1.53593 6.98123 1.48737 6.87793C1.28887 6.45603 0.993667 6.08569 0.794982 5.66309C0.598535 5.24516 0.59869 4.81829 0.794982 4.40039C1.00898 3.94492 1.28922 3.47791 1.58795 3.07422C1.84796 2.723 2.20274 2.5218 2.63776 2.47949C3.14295 2.43038 3.65283 2.50003 4.15729 2.45117C4.26391 2.44081 4.29583 2.4228 4.35944 2.33692C4.64783 1.94742 4.84308 1.49557 5.1319 1.10547C5.39158 0.754835 5.74737 0.553005 6.1817 0.510744C6.71263 0.459147 7.28917 0.459309 7.81842 0.510744C8.25275 0.553005 8.60854 0.754835 8.86823 1.10547C9.157 1.49551 9.35204 1.94708 9.64069 2.33692C9.70429 2.4228 9.73621 2.44081 9.84283 2.45117C10.3477 2.50007 10.8573 2.43039 11.3624 2.47949C11.7974 2.5218 12.1522 2.723 12.4122 3.07422C12.7118 3.47909 12.9915 3.94567 13.2051 4.40039C13.4014 4.81829 13.4016 5.24516 13.2051 5.66309Z"
+			fill="currentColor"
+		/>
+		<path
+			d="M7.9317 7C7.9317 6.48569 7.51438 6.06836 7.00006 6.06836C6.48575 6.06836 6.06842 6.48569 6.06842 7C6.06842 7.51432 6.48575 7.93164 7.00006 7.93164C7.51438 7.93164 7.9317 7.51432 7.9317 7ZM9.13092 7C9.13092 8.17706 8.17712 9.13086 7.00006 9.13086C5.823 9.13086 4.8692 8.17706 4.8692 7C4.8692 5.82294 5.823 4.86914 7.00006 4.86914C8.17712 4.86914 9.13092 5.82294 9.13092 7Z"
+			fill="currentColor"
+		/>
+	</svg>
+);
 
 export interface ShellProps {
 	user: User;
@@ -41,15 +82,65 @@ function ago(iso: string): string {
 
 export function Shell({ user, onLogout }: ShellProps) {
 	const [collapsed, setCollapsed] = useState(false);
+	const searchInputRef = useRef<HTMLInputElement | null>(null);
+	// rail 搜索钮（dsh searchOnExpand 同款）：先立旗再展开，挂载后 effect 内聚焦
+	const [focusSearchOnExpand, setFocusSearchOnExpand] = useState(false);
+	useEffect(() => {
+		if (!collapsed && focusSearchOnExpand) {
+			searchInputRef.current?.focus();
+			setFocusSearchOnExpand(false);
+		}
+	}, [collapsed, focusSearchOnExpand]);
+
+	// 「新建会话」统一在 Shell 处理（原在 SessionSidebar，折叠态其未挂载会丢事件）；busy ref 防连点
+	const newBusyRef = useRef(false);
+	useEffect(() => {
+		const h = async () => {
+			if (newBusyRef.current) return;
+			newBusyRef.current = true;
+			try {
+				const d = await api.newSession();
+				window.dispatchEvent(new CustomEvent("session-opened", { detail: { messages: [], sid: d.sessionFile ?? "" } }));
+				window.dispatchEvent(new Event("sessions-changed"));
+			} catch {
+				/* 后端未启动时静默 */
+			} finally {
+				newBusyRef.current = false;
+			}
+		};
+		window.addEventListener("new-session-request", h);
+		return () => window.removeEventListener("new-session-request", h);
+	}, []);
 
 	return (
-		<div id="app" className={collapsed ? "sb-collapsed" : ""}>
-			{collapsed ? (
-				<button type="button" className="sb-expand" title="展开侧边栏" onClick={() => setCollapsed(false)}>
-					»
-				</button>
-			) : (
-				<aside>
+		<div id="app">
+			<aside className={collapsed ? "sb-rail" : undefined}>
+				{collapsed ? (
+					<div className="rail-top">
+						<button type="button" className="rail-btn" title="展开侧边栏" onClick={() => setCollapsed(false)}>
+							<IconPanelLeft16 size={18} />
+						</button>
+						<button
+							type="button"
+							className="rail-btn"
+							title="新建会话"
+							onClick={() => window.dispatchEvent(new Event("new-session-request"))}
+						>
+							<IconNewChat16 size={18} />
+						</button>
+						<button
+							type="button"
+							className="rail-btn"
+							title="搜索会话"
+							onClick={() => {
+								setFocusSearchOnExpand(true);
+								setCollapsed(false);
+							}}
+						>
+							<IconSearch16 size={18} />
+						</button>
+					</div>
+				) : (
 					<div className="sb-top">
 						<button
 							type="button"
@@ -60,13 +151,13 @@ export function Shell({ user, onLogout }: ShellProps) {
 							＋ 新建会话
 						</button>
 						<button type="button" className="sb-collapse" title="收起侧边栏" onClick={() => setCollapsed(true)}>
-							«
+							<IconPanelLeft16 size={16} />
 						</button>
 					</div>
-					<SessionSidebar />
-					<ThemeSettings user={user} onLogout={onLogout} />
-				</aside>
-			)}
+				)}
+				{!collapsed && <SessionSidebar searchRef={searchInputRef} />}
+				<ThemeSettings user={user} onLogout={onLogout} rail={collapsed} />
+			</aside>
 			<main>
 				<ChatView />
 			</main>
@@ -74,27 +165,11 @@ export function Shell({ user, onLogout }: ShellProps) {
 	);
 }
 
-function SessionSidebar() {
+function SessionSidebar({ searchRef }: { searchRef: React.RefObject<HTMLInputElement | null> }) {
 	const { sessions, current, running, refresh } = useSessions();
 	const [busy, setBusy] = useState(false);
 	const [query, setQuery] = useState("");
-	// 「＋ 新建会话」按钮与树解耦：Shell 顶部按钮发出请求事件，这里执行并广播 session-opened
-	useEffect(() => {
-		const h = async () => {
-			if (busy) return;
-			setBusy(true);
-			try {
-				const d = await api.newSession();
-				window.dispatchEvent(new CustomEvent("session-opened", { detail: { messages: [], sid: d.sessionFile ?? "" } }));
-				refresh();
-			} finally {
-				setBusy(false);
-			}
-		};
-		window.addEventListener("new-session-request", h);
-		return () => window.removeEventListener("new-session-request", h);
-	}, [busy, refresh]);
-	// 聊天相关事件后刷新（ChatView 通过自定义事件通知）
+	// 聊天相关事件后刷新（ChatView/Shell 通过自定义事件通知；新建会话已上提至 Shell）
 	useEffect(() => {
 		const h = () => refresh();
 		window.addEventListener("sessions-changed", h);
@@ -105,12 +180,8 @@ function SessionSidebar() {
 
 	return (
 		<div className="sb-workarea">
-			<div className="sb-work-head">
-				<span className="sb-work-label">工作区</span>
-				<span className="sb-work-title">DeepSeek</span>
-			</div>
 			<div className="sb-search">
-				<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索会话…" />
+				<input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索会话…" />
 			</div>
 			<div className="sb-tree">
 				{filtered.map((s) => (
@@ -152,8 +223,8 @@ function SessionSidebar() {
 	);
 }
 
-/** 侧栏底部：设置（外观）+ 品牌页脚 + 用户行（对齐 dsh 侧栏底部结构） */
-function ThemeSettings({ user, onLogout }: { user: User; onLogout: () => void }) {
+/** 侧栏底部：设置（外观）+ 品牌页脚 + 用户行（对齐 dsh 侧栏底部结构）；rail 态只留设置齿轮，点击直接弹层不展开侧栏（dsh 同款） */
+function ThemeSettings({ user, onLogout, rail }: { user: User; onLogout: () => void; rail: boolean }) {
 	const [open, setOpen] = useState(false);
 	const [pref, setPref] = useState<ThemePref>(getThemePref());
 	const cubes: Array<{ id: ThemePref; icon: string; label: string }> = [
@@ -184,22 +255,29 @@ function ThemeSettings({ user, onLogout }: { user: User; onLogout: () => void })
 					</div>
 				</div>
 			)}
-			<div className="sb-user">
-				<div className="avatar">{(user.name || "?")[0].toUpperCase()}</div>
-				<div className="sb-user-info">
-					<span className="sb-user-name">{user.name}</span>
-					<span className="sb-user-sub">{user.email}</span>
-				</div>
-				{!user.dev && (
-					<button type="button" className="sb-logout" title="退出登录" onClick={onLogout}>
-						⏻
+			{rail ? (
+				<button type="button" className="rail-btn" title="设置" onClick={() => setOpen(!open)}>
+					<IconSettings14 size={18} />
+				</button>
+			) : (
+				<>
+					<div className="sb-user">
+						<div className="avatar">{(user.name || "?")[0].toUpperCase()}</div>
+						<div className="sb-user-info">
+							<span className="sb-user-name">{user.name}</span>
+							<span className="sb-user-sub">{user.email}</span>
+						</div>
+						{!user.dev && (
+							<button type="button" className="sb-logout" title="退出登录" onClick={onLogout}>
+								⏻
+							</button>
+						)}
+					</div>
+					<button type="button" className="settings-btn" onClick={() => setOpen(!open)}>
+						⚙ 设置
 					</button>
-				)}
-			</div>
-			<button type="button" className="settings-btn" onClick={() => setOpen(!open)}>
-				⚙ 设置
-			</button>
-			<div className="sb-slogan">让 AI 替你干活 · 预览版</div>
+				</>
+			)}
 		</div>
 	);
 }

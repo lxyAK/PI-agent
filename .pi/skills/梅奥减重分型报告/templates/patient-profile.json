@@ -1,0 +1,62 @@
+{
+  "weight_history": {
+    "initial": 79.2,
+    "current": 71.8,
+    "goal": 58.0,
+    "week": 11,
+    "trend_note": "前4周下降较快（含部分水分），W7-W8进入平台期，W9调整蛋白质比例后突破平台，恢复0.6-0.8kg/周。整体趋势良好，未出现反弹。"
+  },
+  "nutrition": {
+    "calories": 1520,
+    "calories_target": "1,400-1,600",
+    "protein_g": 52,
+    "protein_target": "65-75g",
+    "fiber_g": 12,
+    "fiber_target": "25-30g",
+    "water_ml": 1200,
+    "water_target": "2,000ml+",
+    "note": "热量控制良好。蛋白质、纤维、饮水三个缺口需要优先补上——它们直接影响饱腹感和肌肉保留，是突破平台期的关键。"
+  },
+  "behaviors": {
+    "food_diary": "80%",
+    "binge_time": "下午 3:30",
+    "binge_note": "工作压力大→暴碳→自责→更焦虑的恶性循环",
+    "food_cue_trigger": "刷到吃播/外卖图容易破防"
+  },
+  "medical": {
+    "hypothyroidism": true,
+    "medication": "服药控制中",
+    "notes": "甲减影响代谢效率，建议定期复查甲功确认药物剂量"
+  },
+  "compliance": {
+    "score": 67,
+    "weak_area": "情绪管理",
+    "sleep_hours": 6.5,
+    "sleep_note": "平均 12:30 入睡，影响食欲激素"
+  },
+  "strategies": [
+    {
+      "phase": "1",
+      "title": "Phase 1 · 先稳住（W12-W14）",
+      "items": [
+        "坚持饮食日记（已完成 80%，继续保持）",
+        "饮食日记增加情绪标记列，重点追踪下午 3:30 高危时段",
+        "下午茶替代：黑咖啡/绿茶 + 黄瓜条/蛋白棒（替代拿铁+饼干）",
+        "蛋白质提升到 65g+：每餐加 1 掌心蛋白质（≈ 每天 +1 鸡蛋 +1 酸奶）",
+        "饮水目标 1.8L：设手机提醒，每小时喝一杯"
+      ],
+      "done": [true, false, false, false, false]
+    },
+    {
+      "phase": "2",
+      "title": "Phase 2 · 加速（W15-W18）",
+      "items": [
+        "引入每周 2 次力量训练（哑铃/弹力带）—— 当前缺乏抗阻训练",
+        "晚餐提前到 18:30，减少精制碳水（当前碳水 51% 偏高）",
+        "日均步数从 5,000 提升到 8,000",
+        "睡眠目标：23:30 前入睡（当前 12:30，影响食欲激素）"
+      ],
+      "done": [false, false, false, false]
+    }
+  ]
+}

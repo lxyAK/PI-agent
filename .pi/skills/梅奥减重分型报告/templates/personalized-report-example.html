@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<!--
+  个性化报告样板（方向 A）
+  ========================
+  这是一份用真实患者档案数据手写的 HTML 报告样板。
+  与通用模板版的区别：
+    - 减重进展板块（进度条 + 趋势文字）
+    - 分型解读锚定到具体行为（"下午3:30高危""饮食日记坚持80%"）
+    - 营养摄入分析（蛋白质52g偏低、纤维12g严重不足）
+    - 策略建议分阶段（Phase 1/2），已完成的标 ✓
+    - 风险提示个性化（甲减用药、平台期应对）
+
+  使用方式：将此文件作为模板，替换患者数据后生成新报告。
+  对应患者档案：C:\Users\86176\hermes-patient-demo\患者档案_李薇.md
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>梅奥减重分型报告 · {患者姓名}</title>
+<style>
+  :root {
+    --accent: #0d9488; --danger: #dc2626; --warn: #d97706; --ok: #16a34a;
+    --muted: #6b7280; --line: #e5e7eb; --radius: 10px;
+    --mono: 'SF Mono', Consolas, monospace;
+  }
+  @media print {
+    body { background: white !important; }
+    .no-print { display: none !important; }
+    .card, .verdict, .score-row, section { break-inside: avoid; }
+    .verdict, .score-bar, .tag-high, .tag-mid, .tag-low, .bmi-note, .progress-bar {
+      -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+    }
+    @page { margin: 12mm; }
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #f4f5f7; color: #15171a; line-height: 1.6; }
+  .wrap { max-width: 840px; margin: 0 auto; padding: 40px 20px 80px; }
+  .paper { background: white; border-radius: var(--radius); box-shadow: 0 4px 24px rgba(0,0,0,.06); overflow: hidden; }
+  .hero { padding: 36px 40px 28px; border-bottom: 1px solid var(--line); }
+  .hero-label { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+  .hero h1 { font-size: 26px; font-weight: 700; margin-top: 6px; }
+  .hero-sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .hero-meta { display: flex; gap: 28px; margin-top: 18px; flex-wrap: wrap; }
+  .hero-meta dt { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+  .hero-meta dd { font-weight: 600; margin-top: 2px; font-size: 13px; }
+  .body { padding: 32px 40px 36px; }
+  section { margin-bottom: 36px; }
+  h2 { font-size: 16px; font-weight: 700; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  h2::before { content: ''; width: 3px; height: 16px; background: var(--accent); border-radius: 2px; }
+  h2 .badge { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: auto; }
+  .progress-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+  .progress-track { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+  .progress-bar { height: 100%; border-radius: 5px; }
+  .note-callout { padding: 14px 18px; background: #fffbeb; border-left: 3px solid var(--warn); border-radius: 0 8px 8px 0; font-size: 13px; color: #78350f; margin-top: 12px; }
+  .verdict { background: linear-gradient(135deg, #fef2f2, #fff7ed); border: 1px solid #fecaca; border-radius: var(--radius); padding: 24px 28px; display: flex; align-items: center; gap: 20px; }
+  .verdict-icon { font-size: 40px; flex-shrink: 0; }
+  .verdict-text h3 { font-size: 20px; font-weight: 700; }
+  .verdict-text p { font-size: 13px; color: var(--muted); }
+  .verdict-score { margin-left: auto; text-align: right; }
+  .verdict-score b { font-size: 32px; font-family: var(--mono); color: var(--danger); }
+  .card { background: #fafbfc; border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 12px; }
+  .card-head { font-weight: 600; font-size: 14px; margin-bottom: 8px; display: flex; align-items: center; }
+  .card-head .tag { font-size: 11px; padding: 2px 8px; border-radius: 4px; margin-left: auto; }
+  .tag-high { background: #fef2f2; color: var(--danger); }
+  .tag-mid { background: #fffbeb; color: var(--warn); }
+  .tag-low { background: #f0fdf4; color: var(--ok); }
+  .data-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .data-row .value { font-family: var(--mono); font-weight: 600; }
+  .advice-list { list-style: none; }
+  .advice-list li { font-size: 13px; padding: 8px 0 8px 24px; position: relative; border-bottom: 1px dashed var(--line); }
+  .advice-list li::before { content: '→'; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+  .advice-list li.done::before { content: '✓'; color: var(--ok); }
+  .phase { padding: 16px 20px; border-radius: 8px; margin-bottom: 12px; }
+  .phase-1 { background: #f0fdf4; border-left: 3px solid var(--ok); }
+  .phase-2 { background: #fffbeb; border-left: 3px solid var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="paper">
+    <div class="hero">
+      <div class="hero-label">Mayo Clinic Obesity Phenotyping</div>
+      <h1>梅奥减重分型报告</h1>
+      <p class="hero-sub">基于胃肠与心理特征的量化分型评估 · 第 11 周复评</p>
+      <dl class="hero-meta">
+        <div><dt>患者</dt><dd>李薇</dd></div>
+        <div><dt>性别/年龄</dt><dd>女 / 34</dd></div>
+        <div><dt>BMI</dt><dd>27.0（超重）</dd></div>
+      </dl>
+    </div>
+    <div class="body">
+      <!-- 减重进展 -->
+      <section>
+        <h2>减重进展 <span class="badge">第 11 周</span></h2>
+        <div class="progress-label">
+          <span>初始 79.2 kg</span>
+          <span style="color:var(--accent);font-weight:600;">当前 71.8 kg</span>
+          <span>目标 58.0 kg</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" style="width:34.9%;background:linear-gradient(90deg,#0d9488,#14b8a6);"></div>
+        </div>
+        <p style="font-size:13px;color:var(--muted);margin-top:8px;">
+          已减重 <strong style="color:var(--ok);">7.4 kg</strong>（34.9%）。W7-W8 平台期后调整蛋白质比例突破。
+        </p>
+      </section>
+      <!-- 分型解读 -->
+      <section>
+        <h2>个性化解读</h2>
+        <div class="card">
+          <div class="card-head">😢 情绪进食型 · 核心驱动 <span class="tag tag-high">高度</span></div>
+          <p>下午 3:30 是高危时段。您已坚持饮食日记 80%，下一步增加<strong>情绪标记</strong>。</p>
+        </div>
+        <div class="card">
+          <div class="card-head">🐢 代谢缓慢型 <span class="tag tag-low">需关注</span></div>
+          <p>有甲减史（服药中），加久坐+睡眠 6.5h，代谢可能被低估。</p>
+        </div>
+      </section>
+      <!-- 营养分析 -->
+      <section>
+        <h2>营养摄入分析</h2>
+        <div class="card">
+          <div class="data-row"><span>蛋白质</span><span class="value" style="color:var(--warn);">52g / 建议 65-75g</span></div>
+          <div class="data-row"><span>膳食纤维</span><span class="value" style="color:var(--danger);">12g / 建议 25-30g</span></div>
+          <div class="data-row"><span>饮水</span><span class="value" style="color:var(--danger);">1.2L / 建议 2L+</span></div>
+        </div>
+      </section>
+      <!-- 分阶段策略 -->
+      <section>
+        <h2>个性化策略建议</h2>
+        <div class="phase phase-1">
+          <h4>Phase 1 · 先稳住</h4>
+          <ul class="advice-list">
+            <li class="done">坚持饮食日记（已完成 80%）</li>
+            <li>日记增加情绪标记列，追踪下午 3:30</li>
+            <li>蛋白质提升到 65g+（每天 +1 鸡蛋 +1 酸奶）</li>
+          </ul>
+        </div>
+        <div class="phase phase-2">
+          <h4>Phase 2 · 加速</h4>
+          <ul class="advice-list">
+            <li>引入每周 2 次力量训练</li>
+            <li>步数从 5,000 提到 8,000</li>
+            <li>睡眠目标：23:30 前入睡</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</body>
+</html>

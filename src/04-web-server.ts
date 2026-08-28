@@ -667,6 +667,7 @@ const server = createServer(async (req, res) => {
 		url === "/api/stop" ||
 		url.startsWith("/api/sessions") ||
 		url.startsWith("/api/messages") ||
+		url.startsWith("/api/model") ||
 		url.startsWith("/api/uploads") ||
 		url.startsWith("/api/queue") ||
 		url === "/api/events";
@@ -839,6 +840,51 @@ const server = createServer(async (req, res) => {
 			} catch (err) {
 				return json(400, { error: `打开会话失败: ${err instanceof Error ? err.message : String(err)}` });
 			}
+		}
+
+		// ---- 模型与思考档位（会话级：档位由 SDK 写入会话转录持久；前端 chip 复刻 dsh ModelSelect）----
+		const modelStateOf = (entry: UserSession) => {
+			const cur = entry.session.model;
+			const models = modelRuntime.getModels(cur.provider);
+			return {
+				model: { id: cur.id, name: models.find((m) => m.id === cur.id)?.name ?? cur.name ?? cur.id },
+				supportsThinking: entry.session.supportsThinking(),
+				thinkingLevel: entry.session.thinkingLevel,
+				levels: entry.session.getAvailableThinkingLevels(),
+				models: models.map((m) => ({ id: m.id, name: m.name })),
+			};
+		};
+
+		if (req.method === "GET" && url === "/api/model") {
+			const entry = await ensureUserSession(user!.email);
+			return json(200, modelStateOf(entry));
+		}
+
+		if (req.method === "POST" && url === "/api/model") {
+			let body = "";
+			for await (const chunk of req) body += chunk;
+			let parsed: { model?: string; thinkingLevel?: string } = {};
+			try {
+				parsed = JSON.parse(body);
+			} catch {}
+			const entry = await ensureUserSession(user!.email);
+			if (parsed.model !== undefined) {
+				const target = modelRuntime.getModels(entry.session.model.provider).find((m) => m.id === parsed.model);
+				if (!target) return json(400, { error: "未知模型" });
+				try {
+					await entry.session.setModel(target);
+				} catch (err) {
+					return json(400, { error: `切换模型失败: ${err instanceof Error ? err.message : String(err)}` });
+				}
+			}
+			if (parsed.thinkingLevel !== undefined) {
+				// setModel 后档位可能被 SDK 钳制，先按当前会话实际可用档位校验
+				if (!entry.session.getAvailableThinkingLevels().includes(parsed.thinkingLevel as never)) {
+					return json(400, { error: "该模型不支持此思考档位" });
+				}
+				entry.session.setThinkingLevel(parsed.thinkingLevel as never);
+			}
+			return json(200, modelStateOf(entry));
 		}
 
 		if (req.method === "GET" && url === "/api/messages") {

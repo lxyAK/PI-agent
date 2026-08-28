@@ -28,6 +28,15 @@ export interface SessionItem {
 	messageCount: number;
 }
 
+/** 模型与思考档位（会话级：档位由 SDK 写入会话转录持久） */
+export interface ModelState {
+	model: { id: string; name: string };
+	supportsThinking: boolean;
+	thinkingLevel: string;
+	levels: string[];
+	models: Array<{ id: string; name: string }>;
+}
+
 /** 上下文占用（SDK getContextUsage）：圆环与弹层面板的数据源 */
 export interface ContextUsageInfo {
 	used: number;
@@ -83,6 +92,8 @@ export const api = {
 	openSession: (path: string) =>
 		json<{ ok: boolean; messages: ChatMessage[]; running?: boolean; usage?: ContextUsageInfo }>("/api/sessions/open", post({ path })),
 	messages: () => json<{ messages: ChatMessage[]; usage?: ContextUsageInfo }>("/api/messages"),
+	model: () => json<ModelState>("/api/model"),
+	setModel: (patch: { model?: string; thinkingLevel?: string }) => json<ModelState>("/api/model", post(patch)),
 	chat: (message: string) => json<{ ok: boolean; queued?: boolean; id?: string }>("/api/chat", post({ message })),
 	stop: () => json<{ ok: boolean }>("/api/stop", post({})),
 
