@@ -432,6 +432,70 @@ header span {
 		opacity: 0;
 	}
 }
+
+/* ---- 气泡底部一行：中断标记 + 相对时间 + 复制按钮 ---- */
+.msg-foot {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 10px;
+	margin-top: 6px;
+	font-size: 10px;
+	color: var(--muted);
+}
+.msg.user .msg-foot {
+	color: rgba(255, 255, 255, 0.72);
+}
+.msg-time {
+	white-space: nowrap;
+}
+.interrupt-mark {
+	color: var(--warn);
+	white-space: nowrap;
+}
+.copy-btn {
+	border: none;
+	background: none;
+	color: var(--muted);
+	font-size: 10px;
+	cursor: pointer;
+	padding: 1px 5px;
+	border-radius: 4px;
+	opacity: 0;
+	transition: opacity 0.15s;
+}
+.msg:hover .copy-btn {
+	opacity: 1;
+}
+/* 触屏设备没有 hover，复制按钮常显 */
+@media (hover: none) {
+	.copy-btn {
+		opacity: 1;
+	}
+}
+.copy-btn:hover {
+	color: var(--accent);
+	background: rgba(255, 255, 255, 0.08);
+}
+.msg.user .copy-btn {
+	color: rgba(255, 255, 255, 0.72);
+}
+.msg.user .copy-btn:hover {
+	color: #fff;
+	background: rgba(0, 0, 0, 0.15);
+}
+
+/* ---- thinking 流式末行（折叠态的进度预览） ---- */
+.thinking-tail {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	opacity: 0.75;
+	text-align: left;
+}
 .msg a,
 .download {
 	color: var(--ok);

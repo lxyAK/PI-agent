@@ -23,6 +23,85 @@ interface Streaming {
 	tools: Array<{ name: string; done: boolean; fail: boolean }>;
 	queue: QueuedChat[];
 	files: Array<{ name: string; url: string }>;
+	/** 本轮开始时刻（毫秒），turn_end 落袋时随消息带走 */
+	ts: number;
+	/** 用户点了停止：流式气泡立即显示"已中断"，turn_end 封口时带入消息 */
+	interrupted: boolean;
+}
+
+/** 30 秒一跳的时钟：驱动相对时间标签刷新（挂整个消息列表，一次重渲染） */
+function useNow(): number {
+	const [now, setNow] = useState(Date.now());
+	useEffect(() => {
+		const t = setInterval(() => setNow(Date.now()), 30_000);
+		return () => clearInterval(t);
+	}, []);
+	return now;
+}
+
+/** 相对时间：刚刚 / N 分钟前 / 今天 HH:mm / 昨天 HH:mm / M月d日 HH:mm */
+function relTime(ts: number, now: number): string {
+	const diff = now - ts;
+	if (diff < 60_000) return "刚刚";
+	if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
+	const d = new Date(ts);
+	const hm = d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+	if (d.toDateString() === new Date(now).toDateString()) return hm;
+	if (d.toDateString() === new Date(now - 86_400_000).toDateString()) return `昨天 ${hm}`;
+	return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+}
+
+/** 复制文本：优先异步 clipboard API，webview 拒绝时退回隐藏 textarea + execCommand */
+async function copyText(text: string): Promise<boolean> {
+	try {
+		await navigator.clipboard.writeText(text);
+		return true;
+	} catch {
+		const ta = document.createElement("textarea");
+		ta.value = text;
+		ta.style.position = "fixed";
+		ta.style.opacity = "0";
+		document.body.appendChild(ta);
+		ta.select();
+		try {
+			return document.execCommand("copy");
+		} catch {
+			return false;
+		} finally {
+			ta.remove();
+		}
+	}
+}
+
+/** 复制按钮：点击后 1.5s 内显示"已复制/复制失败"反馈（clipboard 需安全上下文，localhost 满足） */
+function CopyBtn({ text }: { text: string }) {
+	const [state, setState] = useState<"idle" | "ok" | "fail">("idle");
+	return (
+		<button
+			type="button"
+			className="copy-btn"
+			title="复制消息原文"
+			onClick={async () => {
+				const ok = await copyText(text);
+				setState(ok ? "ok" : "fail");
+				setTimeout(() => setState("idle"), 1500);
+			}}
+		>
+			{state === "ok" ? "✓ 已复制" : state === "fail" ? "⚠ 复制失败" : "⧉ 复制"}
+		</button>
+	);
+}
+
+/** 气泡底部一行：中断标记 + 相对时间 + 复制按钮（无内容可展示时整行不渲染） */
+function MsgFoot({ m, now }: { m: ChatMessage; now: number }) {
+	if (!m.text && !m.ts && !m.interrupted) return null;
+	return (
+		<div className="msg-foot">
+			{m.interrupted && <span className="interrupt-mark">⛔ 已中断</span>}
+			{m.ts ? <span className="msg-time">{relTime(m.ts, now)}</span> : null}
+			{m.text && <CopyBtn text={m.text} />}
+		</div>
+	);
 }
 
 /** 产物文件芯片行：点击即下载（url 为后端 /api/files 直链） */
@@ -39,12 +118,18 @@ function FileChips({ files }: { files?: Array<{ name: string; url: string }> }) 
 	);
 }
 
-function MessageBubble({ m }: { m: ChatMessage }) {
+function MessageBubble({ m, now }: { m: ChatMessage; now: number }) {
 	// 用户消息保持纯文本（所见即所得），assistant 消息按 Markdown 渲染
-	if (m.role === "user") return <div className="msg user">{m.text}</div>;
+	if (m.role === "user")
+		return (
+			<div className="msg user">
+				{m.text}
+				<MsgFoot m={m} now={now} />
+			</div>
+		);
 	// 工具调用轮：无正文只有工具名，渲染为徽标行（与流式工具徽标同款样式）
 	const tools = m.tools ?? [];
-	if (!m.text && tools.length === 0 && (m.files?.length ?? 0) === 0) return null;
+	if (!m.text && tools.length === 0 && (m.files?.length ?? 0) === 0 && !m.interrupted) return null;
 	return (
 		<div className="msg assistant">
 			{tools.length > 0 && (
@@ -58,24 +143,34 @@ function MessageBubble({ m }: { m: ChatMessage }) {
 			)}
 			{m.text && <Markdown text={m.text} />}
 			<FileChips files={m.files} />
+			<MsgFoot m={m} now={now} />
 		</div>
 	);
 }
 
-/** 思考过程：默认折叠，流式时标题显示"思考中"，点击展开查看 */
+/** 思考过程：默认折叠，流式时标题旁滚动显示末行让进度可见，点击展开查看 */
 function ThinkingBlock({ text, streaming }: { text: string; streaming: boolean }) {
 	const [open, setOpen] = useState(false);
+	const tail = streaming && !open ? lastLine(text) : "";
 	return (
 		<div className="thinking-wrap">
 			<button type="button" className="thinking-header" onClick={() => setOpen(!open)}>
 				<span className={"thinking-label" + (streaming ? " pulsing" : "")}>
 					{streaming ? "🧠 思考中…" : "🧠 思考过程"}
 				</span>
+				{tail && <span className="thinking-tail">{tail}</span>}
 				<span className="thinking-toggle">{open ? "收起 ▲" : "展开 ▼"}</span>
 			</button>
 			{open && <div className="thinking">{text}</div>}
 		</div>
 	);
+}
+
+/** 思考末行：最后一个非空行，超长取尾部 60 字符（展示"此刻在想什么"） */
+function lastLine(text: string): string {
+	const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+	const last = lines[lines.length - 1] ?? "";
+	return last.length > 60 ? "…" + last.slice(-60) : last;
 }
 
 /** 排队消息卡片：⏳ 内容 + ⚡立即 / ✏️编辑 / ×取消；编辑为行内 textarea */
@@ -162,6 +257,11 @@ function StreamingBubble({ s }: { s: Streaming }) {
 				<span className="cursor" />
 			)}
 			{s.text && <span className="cursor" />}
+			{s.interrupted && (
+				<div className="msg-foot">
+					<span className="interrupt-mark">⛔ 已中断，等待收尾…</span>
+				</div>
+			)}
 			<FileChips files={s.files} />
 		</div>
 	);
@@ -173,6 +273,9 @@ export function ChatView() {
 	const [busy, setBusy] = useState(false);
 	const [connected, setConnected] = useState(false);
 	const [errors, setErrors] = useState<string[]>([]);
+	// 当前会话标识（后端 sessionFile 绝对路径，含按用户隔离的目录），草稿按它分存
+	const [sessionKey, setSessionKey] = useState("");
+	const now = useNow();
 	const chatRef = useRef<HTMLDivElement>(null);
 	// 智能滚动：贴底（<32px）才跟随，用户上滚即停跟并露出"回到底部"按钮；force 时强制落底
 	const autoFollowRef = useRef(true);
@@ -190,9 +293,10 @@ export function ChatView() {
 			if (el && (force || autoFollowRef.current)) el.scrollTop = el.scrollHeight;
 		});
 
-	// 初始加载当前会话历史
+	// 初始加载当前会话历史，并取当前会话标识（草稿键）
 	useEffect(() => {
 		api.messages().then((d) => setMessages(d.messages));
+		api.sessions().then((d) => setSessionKey(d.current ?? "")).catch(() => {});
 	}, []);
 
 	// 侧栏切换会话的通知（携带新会话的历史消息）
@@ -201,6 +305,7 @@ export function ChatView() {
 			setErrors([]);
 			const detail = (e as CustomEvent).detail;
 			setMessages(detail ?? []);
+			api.sessions().then((d) => setSessionKey(d.current ?? "")).catch(() => {});
 			scroll(true);
 		};
 		window.addEventListener("session-opened", h);
@@ -218,12 +323,20 @@ export function ChatView() {
 			const ev = JSON.parse(e.data);
 			// 懒初始化：排队消息触发的新一轮没有 agent_start（无 HTTP 请求挂载），流式事件到达时自建气泡
 			const ensure = () => {
-				streamingRef.current ??= { thinking: "", text: "", tools: [], queue: [], files: [] };
+				streamingRef.current ??= { thinking: "", text: "", tools: [], queue: [], files: [], ts: Date.now(), interrupted: false };
 				return streamingRef.current;
 			};
 			switch (ev.type) {
 				case "agent_start":
-					streamingRef.current = { thinking: "", text: "", tools: [], queue: streamingRef.current?.queue ?? [], files: [] };
+					streamingRef.current = {
+						thinking: "",
+						text: "",
+						tools: [],
+						queue: streamingRef.current?.queue ?? [],
+						files: [],
+						ts: Date.now(),
+						interrupted: false,
+					};
 					setStreaming(streamingRef.current);
 					setBusy(true);
 					break;
@@ -284,10 +397,16 @@ export function ChatView() {
 					const s = streamingRef.current;
 					streamingRef.current = null;
 					setStreaming(null);
-					if (s && (s.text || s.files.length > 0)) {
+					if (s && (s.text || s.files.length > 0 || s.interrupted)) {
 						setMessages((m) => [
 							...(Array.isArray(m) ? m : []),
-							{ role: "assistant", text: s.text, ...(s.files.length > 0 ? { files: s.files } : {}) },
+							{
+								role: "assistant",
+								text: s.text,
+								ts: s.ts,
+								...(s.files.length > 0 ? { files: s.files } : {}),
+								...(s.interrupted ? { interrupted: true } : {}),
+							},
 						]);
 					}
 					setBusy(false);
@@ -307,15 +426,26 @@ export function ChatView() {
 		if (cur && (cur.text || cur.files.length > 0)) {
 			setMessages((m) => [
 				...(Array.isArray(m) ? m : []),
-				{ role: "assistant", text: cur.text, ...(cur.files.length > 0 ? { files: cur.files } : {}) },
+				{ role: "assistant", text: cur.text, ts: cur.ts, ...(cur.files.length > 0 ? { files: cur.files } : {}) },
 			]);
-			streamingRef.current = { ...cur, text: "", files: [] };
+			// 排队轮的开端从这里重新计时，中断标记只属于被打断的那一段
+			streamingRef.current = { ...cur, text: "", files: [], ts: Date.now(), interrupted: false };
+			setStreaming(streamingRef.current);
+		}
+	};
+
+	/** 停止：先在流式气泡即时亮"已中断"（abort 后 agent_end 照常触发，turn_end 会带标记落袋） */
+	const stop = () => {
+		void api.stop();
+		const cur = streamingRef.current;
+		if (cur) {
+			streamingRef.current = { ...cur, interrupted: true };
 			setStreaming(streamingRef.current);
 		}
 	};
 
 	const submit = async (text: string) => {
-		setMessages((m) => [...(Array.isArray(m) ? m : []), { role: "user", text }]);
+		setMessages((m) => [...(Array.isArray(m) ? m : []), { role: "user", text, ts: Date.now() }]);
 		// 新用户消息：恢复跟随并强制落底
 		autoFollowRef.current = true;
 		setShowJump(false);
@@ -345,45 +475,58 @@ export function ChatView() {
 						{messages.length === 0 && !streaming && (
 							<div className="hint">开始对话吧，报表/数据类请求会自动调用工具</div>
 						)}
-						{messages.map((m, i) => (
-							<MessageBubble key={i} m={m} />
-						))}
-						{streaming && <StreamingBubble s={streaming} />}
-						{errors.map((e, i) => (
-							<div key={i} className="msg error">
-								⚠ {e}
-							</div>
-						))}
-					</>
-				)}
-				{showJump && (
-					<button
-						type="button"
-						className="jump-bottom"
-						onClick={() => {
-							autoFollowRef.current = true;
-							setShowJump(false);
-							scroll(true);
-						}}
-					>
-						↓ 回到底部
-					</button>
-				)}
-			</div>
-			<InputForm busy={busy} onSubmit={submit} />
+					{messages.map((m, i) => (
+						<MessageBubble key={i} m={m} now={now} />
+					))}
+					{streaming && <StreamingBubble s={streaming} />}
+					{errors.map((e, i) => (
+						<div key={i} className="msg error">
+							⚠ {e}
+						</div>
+					))}
+				</>
+			)}
+			{showJump && (
+				<button
+					type="button"
+					className="jump-bottom"
+					onClick={() => {
+						autoFollowRef.current = true;
+						setShowJump(false);
+						scroll(true);
+					}}
+				>
+					↓ 回到底部
+				</button>
+			)}
+		</div>
+		<InputForm busy={busy} onSubmit={submit} onStop={stop} sessionKey={sessionKey} />
 		</>
 	);
 }
 
 const ACCEPT = ".md,.txt,.csv,.json,.log,.xml,.yml,.yaml,.html,.js,.ts,.py,.sql,.xlsx,.docx,.pdf,.png,.jpg,.jpeg,.gif,.webp,.bmp";
 
-function InputForm({ busy, onSubmit }: { busy: boolean; onSubmit: (t: string) => void }) {
+function InputForm({ busy, onSubmit, onStop, sessionKey }: { busy: boolean; onSubmit: (t: string) => void; onStop: () => void; sessionKey: string }) {
 	const [value, setValue] = useState("");
 	const [pending, setPending] = useState<UploadedFile[]>([]);
 	const [uploading, setUploading] = useState(false);
 	const [uploadError, setUploadError] = useState("");
 	// 生成中不禁用输入：此时发送默认进入等待队列（可对排队消息 立即/编辑/取消），仅上传中禁用
 	const disabled = uploading;
+
+	// 草稿按会话存取（localStorage）：切走再切回、刷新页面都不丢；sessionKey 为后端 sessionFile 绝对路径（含用户目录，天然按用户隔离）
+	const draftKey = sessionKey ? "pi-draft:" + sessionKey : "";
+	useEffect(() => {
+		if (!draftKey) return;
+		setValue(localStorage.getItem(draftKey) ?? "");
+	}, [draftKey]);
+	const editValue = (v: string) => {
+		setValue(v);
+		if (!draftKey) return;
+		if (v) localStorage.setItem(draftKey, v);
+		else localStorage.removeItem(draftKey);
+	};
 
 	const pickFiles = async (list: FileList | null) => {
 		if (!list?.length || uploading) return;
@@ -414,6 +557,7 @@ function InputForm({ busy, onSubmit }: { busy: boolean; onSubmit: (t: string) =>
 		setValue("");
 		setPending([]);
 		setUploadError("");
+		if (draftKey) localStorage.removeItem(draftKey);
 		onSubmit(message);
 	};
 
@@ -455,7 +599,7 @@ function InputForm({ busy, onSubmit }: { busy: boolean; onSubmit: (t: string) =>
 				<input
 					value={value}
 					disabled={uploading}
-					onChange={(e) => setValue(e.target.value)}
+					onChange={(e) => editValue(e.target.value)}
 					onKeyDown={(e) => {
 						// Ctrl/Cmd+Enter：插话发送全部排队消息（生成中有排队时才有意义，空队列后端返回 count:0）
 						if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -470,7 +614,7 @@ function InputForm({ busy, onSubmit }: { busy: boolean; onSubmit: (t: string) =>
 					}}
 				/>
 				{busy ? (
-					<button className="send stop" type="button" title="停止当前回复并清空等待队列" onClick={() => void api.stop()}>
+					<button className="send stop" type="button" title="停止当前回复并清空等待队列" onClick={onStop}>
 						■ 停止
 					</button>
 				) : (

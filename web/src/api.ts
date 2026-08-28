@@ -15,6 +15,10 @@ export interface ChatMessage {
 	tools?: string[];
 	/** 该条消息产出的可下载文件（SSE file 事件实时收集；历史消息暂不回填） */
 	files?: Array<{ name: string; url: string }>;
+	/** 客户端打戳（发送/封口时刻，毫秒）；历史消息不带 */
+	ts?: number;
+	/** 用户点了停止：气泡带"已中断"标记（服务端 abort 后 agent_end 照常触发，turn_end 落袋时携带） */
+	interrupted?: boolean;
 }
 
 export interface SessionItem {
