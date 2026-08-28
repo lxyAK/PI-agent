@@ -418,6 +418,82 @@ header span {
 	border-color: var(--error);
 	color: var(--error);
 }
+
+/* ---- 工具折叠卡片（流式工具调用；历史消息仍用上方徽标行） ---- */
+.tools.cards {
+	flex-direction: column;
+	flex-wrap: nowrap;
+	gap: 4px;
+	align-items: stretch;
+}
+.tool-card {
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: rgba(255, 255, 255, 0.02);
+	overflow: hidden;
+}
+.tool-card.fail {
+	border-color: var(--error);
+}
+.tool-card-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 4px 10px;
+	background: none;
+	border: none;
+	color: var(--muted);
+	font-size: 11px;
+	cursor: pointer;
+	text-align: left;
+}
+.tool-card-head:hover {
+	color: var(--text);
+}
+.tool-ico {
+	flex: none;
+	width: 14px;
+	text-align: center;
+	color: var(--accent);
+}
+.tool-ico.running {
+	animation: pulse 1.2s ease-in-out infinite;
+}
+.tool-ico.done {
+	color: var(--ok);
+}
+.tool-ico.fail {
+	color: var(--error);
+}
+.tool-card-head .tool-name {
+	flex: none;
+	font-family: Consolas, monospace;
+}
+.tool-card-head .tool-summary {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	opacity: 0.75;
+}
+.tool-chev {
+	flex: none;
+	font-size: 9px;
+	opacity: 0.7;
+}
+.tool-result {
+	padding: 6px 10px;
+	border-top: 1px dashed var(--border);
+	color: var(--muted);
+	font-size: 11px;
+	font-family: Consolas, monospace;
+	white-space: pre-wrap;
+	word-break: break-all;
+	max-height: 160px;
+	overflow-y: auto;
+}
 .cursor {
 	display: inline-block;
 	width: 7px;

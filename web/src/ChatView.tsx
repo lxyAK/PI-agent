@@ -16,17 +16,35 @@ function Markdown({ text }: { text: string }) {
 	);
 }
 
-/** 进行中的一轮：思考、工具徽章、流式文本、排队消息、产物文件 */
+/** 进行中的一轮：思考、工具卡片、流式文本、排队消息、产物文件 */
 interface Streaming {
 	thinking: string;
 	text: string;
-	tools: Array<{ name: string; done: boolean; fail: boolean }>;
+	tools: Array<{ id?: string; name: string; summary: string; done: boolean; fail: boolean; result?: string }>;
 	queue: QueuedChat[];
 	files: Array<{ name: string; url: string }>;
 	/** 本轮开始时刻（毫秒），turn_end 落袋时随消息带走 */
 	ts: number;
 	/** 用户点了停止：流式气泡立即显示"已中断"，turn_end 封口时带入消息 */
 	interrupted: boolean;
+}
+
+/** 工具折叠卡片：折叠态一行（状态图标+工具名+参数摘要），展开看结果预览；历史消息无数据仍用徽标行 */
+function ToolRow({ t }: { t: Streaming["tools"][number] }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<div className={"tool-card" + (t.fail ? " fail" : "")}>
+			<button type="button" className="tool-card-head" onClick={() => setOpen(!open)}>
+				<span className={"tool-ico " + (t.fail ? "fail" : t.done ? "done" : "running")}>
+					{t.fail ? "✕" : t.done ? "✓" : "◌"}
+				</span>
+				<span className="tool-name">{t.name}</span>
+				{t.summary && <span className="tool-summary">{t.summary}</span>}
+				{t.result && <span className="tool-chev">{open ? "▲" : "▼"}</span>}
+			</button>
+			{open && t.result && <div className="tool-result">{t.result}</div>}
+		</div>
+	);
 }
 
 /** 30 秒一跳的时钟：驱动相对时间标签刷新（挂整个消息列表，一次重渲染） */
@@ -228,11 +246,9 @@ function StreamingBubble({ s }: { s: Streaming }) {
 		<div className="msg assistant">
 			{s.thinking && <ThinkingBlock text={s.thinking} streaming={true} />}
 			{s.tools.length > 0 && (
-				<div className="tools">
+				<div className="tools cards">
 					{s.tools.map((t, i) => (
-						<span key={i} className={"tool" + (t.fail ? " fail" : t.done ? " done" : "")}>
-							⚙ {t.name}
-						</span>
+						<ToolRow key={t.id ?? i} t={t} />
 					))}
 				</div>
 			)}
@@ -356,19 +372,39 @@ export function ChatView() {
 				}
 				case "tool_start": {
 					const cur = ensure();
-					streamingRef.current = { ...cur, tools: [...cur.tools, { name: ev.tool, done: false, fail: false }] };
+					streamingRef.current = {
+						...cur,
+						tools: [
+							...cur.tools,
+							{
+								id: typeof ev.id === "string" ? ev.id : undefined,
+								name: ev.tool,
+								summary: typeof ev.summary === "string" ? ev.summary : "",
+								done: false,
+								fail: false,
+							},
+						],
+					};
 					setStreaming(streamingRef.current);
 					scroll();
 					break;
 				}
 				case "tool_end": {
 					const cur = ensure();
-					const idx = cur.tools.findLastIndex((x) => x.name === ev.tool && !x.done);
-					streamingRef.current = {
-						...cur,
-						tools: cur.tools.map((t, i) => (i === idx ? { ...t, done: true, fail: !!ev.isError } : t)),
-					};
-					setStreaming(streamingRef.current);
+					// 优先按 toolCallId 精确匹配（同名并行调用不串），无 id 时回退按名字找未完成的
+					let idx = typeof ev.id === "string" ? cur.tools.findIndex((x) => x.id === ev.id) : -1;
+					if (idx === -1) idx = cur.tools.findLastIndex((x) => x.name === ev.tool && !x.done);
+					if (idx !== -1) {
+						streamingRef.current = {
+							...cur,
+							tools: cur.tools.map((t, i) =>
+								i === idx
+									? { ...t, done: true, fail: !!ev.isError, ...(typeof ev.result === "string" && ev.result ? { result: ev.result } : {}) }
+									: t,
+							),
+						};
+						setStreaming(streamingRef.current);
+					}
 					break;
 				}
 				case "queue_update": {

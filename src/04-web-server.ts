@@ -243,10 +243,22 @@ function userSessionDir(email: string) {
 				}
 				break;
 			case "tool_execution_start":
-				broadcastTo(email, { type: "tool_start", tool: event.toolName, args: event.args });
+				// summary 为压缩后的一行摘要（原 args 可能是整段 PPT 代码，不再透传）
+				broadcastTo(email, {
+					type: "tool_start",
+					id: event.toolCallId,
+					tool: event.toolName,
+					summary: toolSummary(event.toolName, event.args),
+				});
 				break;
 				case "tool_execution_end": {
-					broadcastTo(email, { type: "tool_end", tool: event.toolName, isError: event.isError });
+					broadcastTo(email, {
+						type: "tool_end",
+						id: event.toolCallId,
+						tool: event.toolName,
+						isError: event.isError,
+						result: resultPreview(event.result),
+					});
 					// 产物类工具的结果里带 /api/files/ 下载地址：提取为结构化 file 事件，
 					// 前端渲染下载芯片（不再依赖模型在正文贴链接）
 					if (!event.isError && (event.toolName === "generate_report" || event.toolName === "render_pptx_code")) {
@@ -419,6 +431,35 @@ function messageHistory(session: AgentSession) {
 					: [];
 			return { role: m.role, text, ...(tools.length > 0 ? { tools } : {}) };
 		});
+}
+
+// ---- 工具事件摘要（前端工具卡片折叠态一行展示）----
+
+/** 从工具参数里按信息量挑第一个非空字符串压成一行；大参数（如 PPT 代码）只报长度 */
+function toolSummary(name: string, args: unknown): string {
+	if (!args || typeof args !== "object") return "";
+	const a = args as Record<string, unknown>;
+	if (name === "render_pptx_code") return `PPT 渲染（${String(a.code ?? "").length} 字符）`;
+	for (const key of ["path", "file_path", "url", "query", "pattern", "name", "title", "topic", "expression", "command"]) {
+		const v = a[key];
+		if (typeof v === "string" && v.trim()) {
+			const s = v.trim().replace(/\s+/g, " ");
+			return s.length > 80 ? s.slice(0, 80) + "…" : s;
+		}
+	}
+	return "";
+}
+
+/** 工具结果预览：拼接文本块、压平空白、截 200 字符（图片等二进制块跳过） */
+function resultPreview(result: unknown): string {
+	const blocks = ((result as { content?: unknown[] } | undefined)?.content ?? []) as Array<{ type?: string; text?: string }>;
+	const text = blocks
+		.filter((c) => c.type === "text")
+		.map((c) => c.text ?? "")
+		.join(" ")
+		.replace(/\s+/g, " ")
+		.trim();
+	return text.length > 200 ? text.slice(0, 200) + "…" : text;
 }
 
 // ---- HTTP ----
