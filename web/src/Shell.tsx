@@ -10,15 +10,17 @@ export interface ShellProps {
 	onLogout: () => void;
 }
 
-/** 侧栏刷新钩子：ChatView 在 turn_end 后刷新会话列表 */
+/** 侧栏刷新钩子：ChatView 在 turn_end 后刷新会话列表；running 为正在生成（含后台）的会话路径 */
 export function useSessions() {
 	const [sessions, setSessions] = useState<SessionItem[]>([]);
 	const [current, setCurrent] = useState<string | null>(null);
+	const [running, setRunning] = useState<string[]>([]);
 	const refresh = async () => {
 		try {
 			const d = await api.sessions();
 			setSessions(d.sessions);
 			setCurrent(d.current);
+			setRunning(d.running ?? []);
 		} catch {
 			/* 后端未启动时静默 */
 		}
@@ -26,7 +28,7 @@ export function useSessions() {
 	useEffect(() => {
 		refresh();
 	}, []);
-	return { sessions, current, refresh };
+	return { sessions, current, running, refresh };
 }
 
 export function Shell({ user, onLogout }: ShellProps) {
@@ -68,7 +70,7 @@ export function Shell({ user, onLogout }: ShellProps) {
 }
 
 function SessionSidebar() {
-	const { sessions, current, refresh } = useSessions();
+	const { sessions, current, running, refresh } = useSessions();
 	const [busy, setBusy] = useState(false);
 	const [, force] = useState(0);
 	// 聊天相关事件后刷新（ChatView 通过自定义事件通知）
@@ -86,8 +88,10 @@ function SessionSidebar() {
 				onClick={async () => {
 					setBusy(true);
 					try {
-						await api.newSession();
-						window.dispatchEvent(new Event("session-opened"));
+						const d = await api.newSession();
+						window.dispatchEvent(
+							new CustomEvent("session-opened", { detail: { messages: [], sid: d.sessionFile ?? "" } }),
+						);
 						refresh();
 					} finally {
 						setBusy(false);
@@ -106,7 +110,11 @@ function SessionSidebar() {
 							setBusy(true);
 							try {
 								const d = await api.openSession(s.path);
-								window.dispatchEvent(new CustomEvent("session-opened", { detail: d.messages }));
+								window.dispatchEvent(
+									new CustomEvent("session-opened", {
+										detail: { messages: d.messages, running: !!d.running, sid: s.path },
+									}),
+								);
 								refresh();
 							} catch (e) {
 								alert(String(e instanceof Error ? e.message : e));
@@ -116,7 +124,14 @@ function SessionSidebar() {
 							}
 						}}
 					>
-						<span className="t">{s.name || "(空会话)"}</span>
+						<span className="t">
+							{running.includes(s.path) && (
+								<span className="run-dot" title="后台生成中">
+									●
+								</span>
+							)}
+							{s.name || "(空会话)"}
+						</span>
 						<span className="d">
 							{new Date(s.modified).toLocaleString()} · {s.messageCount} 条
 						</span>

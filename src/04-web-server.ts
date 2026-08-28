@@ -40,7 +40,7 @@ import { erpQuerySalesTool, generateReportTool, OUTPUT_DIR, FILE_EXT_PATTERN, FI
 import { fetchWebTool } from "./fetch-web-tool";
 import { makeRenderPptxCodeTool } from "./render-pptx-code-tool";
 import { makeImageTools } from "./image-tools";
-import { makeBrowserTools } from "./browser-tools";
+import { makeBrowserTools, releaseBrowserScope } from "./browser-tools";
 import { saveAttachment } from "./attachments";
 import busboy from "busboy";
 
@@ -183,69 +183,99 @@ async function applyFirstRunDefaults() {
 
 const modelRuntime = await ModelRuntime.create();
 
-// ---- 按用户隔离的会话：每用户独立目录 + 独立活跃会话 + 独立 SSE 频道 ----
+// ---- 按用户隔离的会话：每用户独立目录 + 多会话并存（一个活跃 + 若干后台运行）----
+// B 方案（任务后台继续）：切换会话不再打断进行中的回合——旧会话若在流式中则留在后台继续跑，
+// 事件全部带 sid（会话文件路径）由前端按活跃会话过滤；后台会话跑完且队列排空后自动回收。
 interface UserSession {
+	email: string;
 	session: AgentSession;
 	unsubscribe: () => void;
+	/** 会话标识（sid）：会话文件绝对路径，SSE 事件与队列都按它路由 */
+	sessionFile: string;
+	lastActive: number;
 }
-const sessionsByUser = new Map<string, UserSession>();
+const sessionsByKey = new Map<string, UserSession>(); // key = email + "\n" + sessionFile
+const activeKeyByUser = new Map<string, string>(); // email → 当前打开会话的 key
+const MAX_IDLE_SESSIONS = 8; // 每用户非活跃、非流式会话的缓存上限（LRU 回收，文件不受影响）
+
+function sessionKeyOf(email: string, file: string) {
+	return email + "\n" + file;
+}
 
 /** 用户专属会话目录（email 仅含 @ . - _ 等文件名安全字符，其余替换） */
 function userSessionDir(email: string) {
 	return join(SESSION_DIR, email.replace(/[^a-zA-Z0-9@._-]/g, "_"));
 }
 
-	async function rebuildSession(email: string, manager: SessionManager) {
-		const existing = sessionsByUser.get(email);
-		if (existing) existing.unsubscribe();
-		existing?.session.dispose();
-		const loader = await buildLoader();
-		const imageTools = makeImageTools(email);
-		const { session } = await createAgentSession({
-			tools: [
-				"read",
-				"grep",
-				"find",
-				"ls",
-				"system_status",
-				"erp_query_sales",
-				"generate_report",
-				"render_pptx_code",
-				"search_images",
-				"fetch_image",
-				"fetch_web",
-				"browser_navigate",
-				"browser_snapshot",
-				"browser_console",
-			],
-			// 浏览器三件套/图片管线/PPT 渲染均按用户实例化（闭包绑定 email），保证各用户的页面/登录态/素材互不可见
-			customTools: [
-				systemStatusTool,
-				erpQuerySalesTool,
-				generateReportTool,
-				makeRenderPptxCodeTool(imageTools.assetsDir),
-				imageTools.searchImagesTool,
-				imageTools.fetchImageTool,
-				fetchWebTool,
-				...makeBrowserTools(email),
-			],
-		resourceLoader: loader,
-		sessionManager: manager,
-		modelRuntime,
-	});
+/** 回收会话实例（可选连同浏览器 Context；文件已落盘，重开时从文件恢复） */
+function disposeEntry(entry: UserSession, releaseBrowser: boolean) {
+	entry.unsubscribe();
+	entry.session.dispose();
+	sessionsByKey.delete(sessionKeyOf(entry.email, entry.sessionFile));
+	if (releaseBrowser) releaseBrowserScope(entry.email, entry.sessionFile);
+}
+
+/** 每用户闲置会话 LRU：超过上限时回收最久未用的非活跃、非流式会话 */
+function pruneIdleSessions(email: string) {
+	const idle = [...sessionsByKey.values()]
+		.filter((e) => e.email === email && sessionKeyOf(email, e.sessionFile) !== activeKeyByUser.get(email) && !e.session.isStreaming)
+		.sort((a, b) => a.lastActive - b.lastActive);
+	for (const entry of idle.slice(0, Math.max(0, idle.length - MAX_IDLE_SESSIONS))) disposeEntry(entry, true);
+}
+
+async function createSessionEntry(email: string, manager: SessionManager): Promise<UserSession> {
+	const loader = await buildLoader();
+	const imageTools = makeImageTools(email);
+	const sessionFile = manager.sessionFile ?? "";
+	const key = sessionKeyOf(email, sessionFile);
+	const { session } = await createAgentSession({
+		tools: [
+			"read",
+			"grep",
+			"find",
+			"ls",
+			"system_status",
+			"erp_query_sales",
+			"generate_report",
+			"render_pptx_code",
+			"search_images",
+			"fetch_image",
+			"fetch_web",
+			"browser_navigate",
+			"browser_snapshot",
+			"browser_console",
+		],
+		// 浏览器三件套/图片管线/PPT 渲染均按用户实例化（闭包绑定 email），保证各用户的页面/登录态/素材互不可见；
+		// 浏览器 Context 再按会话隔离（scope=sessionFile）：同一用户多个会话并行跑时不会共用页面互相踩
+		customTools: [
+			systemStatusTool,
+			erpQuerySalesTool,
+			generateReportTool,
+			makeRenderPptxCodeTool(imageTools.assetsDir),
+			imageTools.searchImagesTool,
+			imageTools.fetchImageTool,
+			fetchWebTool,
+			...makeBrowserTools(email, sessionFile),
+		],
+	resourceLoader: loader,
+	sessionManager: manager,
+	modelRuntime,
+});
 	const unsubscribe = session.subscribe((event) => {
+		const sid = sessionFile;
 		switch (event.type) {
 			case "message_update":
 				if (event.assistantMessageEvent.type === "text_delta") {
-					broadcastTo(email, { type: "text_delta", delta: event.assistantMessageEvent.delta });
+					broadcastTo(email, { type: "text_delta", sid, delta: event.assistantMessageEvent.delta });
 				} else if (event.assistantMessageEvent.type === "thinking_delta") {
-					broadcastTo(email, { type: "thinking_delta", delta: event.assistantMessageEvent.delta });
+					broadcastTo(email, { type: "thinking_delta", sid, delta: event.assistantMessageEvent.delta });
 				}
 				break;
 			case "tool_execution_start":
 				// summary 为压缩后的一行摘要（原 args 可能是整段 PPT 代码，不再透传）
 				broadcastTo(email, {
 					type: "tool_start",
+					sid,
 					id: event.toolCallId,
 					tool: event.toolName,
 					summary: toolSummary(event.toolName, event.args),
@@ -254,6 +284,7 @@ function userSessionDir(email: string) {
 				case "tool_execution_end": {
 					broadcastTo(email, {
 						type: "tool_end",
+						sid,
 						id: event.toolCallId,
 						tool: event.toolName,
 						isError: event.isError,
@@ -267,76 +298,117 @@ function userSessionDir(email: string) {
 							.map((c) => c.text ?? "")
 							.join("");
 						for (const url of resultText.match(/\/api\/files\/[\w.-]+/g) ?? []) {
-							broadcastTo(email, { type: "file", url, name: url.split("/").pop() });
+							broadcastTo(email, { type: "file", sid, url, name: url.split("/").pop() });
 						}
 					}
 					break;
 				}
 			case "queue_update":
-				// SDK 内部队列事件（steer/followUp）：聊天排队已改为服务端自管队列（见 chatQueueByUser），
+				// SDK 内部队列事件（steer/followUp）：聊天排队已改为服务端自管队列（见 chatQueueBySid），
 				// 此处不再透传，避免与自管队列的 {queue:[...]} 广播格式冲突
 				break;
 			case "entry_appended":
 				// 排队消息开始执行时 SDK 会追加 user 消息条目——以此作为轮次分界：
 				// 收尾上一段气泡、开启新气泡，否则排队轮与上一轮会挤进同一段流（agent_end 只在队列排空时发一次）
 				if ((event.entry as { message?: { role?: string } })?.message?.role === "user") {
-					broadcastTo(email, { type: "turn_end" });
-					broadcastTo(email, { type: "agent_start" });
+					broadcastTo(email, { type: "turn_end", sid });
+					broadcastTo(email, { type: "agent_start", sid });
 				}
 				break;
 			case "agent_end":
-				// 回合真正结束——由事件驱动而非 HTTP handler；随后泵下一条排队消息
-				broadcastTo(email, { type: "turn_end" });
-				void pumpQueue(email);
+				// 回合真正结束——由事件驱动而非 HTTP handler；随后泵该会话自己的排队消息
+				broadcastTo(email, { type: "turn_end", sid });
+				void pumpQueue(key);
 				break;
 		}
 	});
-	sessionsByUser.set(email, { session, unsubscribe });
-	return session;
+	const entry: UserSession = { email, session, unsubscribe, sessionFile, lastActive: Date.now() };
+	sessionsByKey.set(key, entry);
+	return entry;
 }
 
-/** 惰性获取用户会话（首次访问时创建） */
+/** 取或建指定会话文件的实例（打开历史会话/切回后台会话共用） */
+async function getOrCreateEntry(email: string, manager: SessionManager) {
+	const file = manager.sessionFile ?? "";
+	const key = sessionKeyOf(email, file);
+	const existing = sessionsByKey.get(key);
+	if (existing) return existing;
+	return createSessionEntry(email, manager);
+}
+
+/** 技能/提示词配置变更后按原会话文件重建实例（保留对话上下文与浏览器登录态） */
+async function rebuildEntry(email: string, manager: SessionManager) {
+	const file = manager.sessionFile ?? "";
+	const existing = sessionsByKey.get(sessionKeyOf(email, file));
+	if (existing) disposeEntry(existing, false);
+	return createSessionEntry(email, manager);
+}
+
+/** 切换活跃会话（旧会话不停：流式中的转入后台继续跑） */
+function setActiveEntry(email: string, entry: UserSession) {
+	entry.lastActive = Date.now();
+	activeKeyByUser.set(email, sessionKeyOf(email, entry.sessionFile));
+	pruneIdleSessions(email);
+}
+
+/** 惰性获取用户当前活跃会话（首次访问时新建） */
 async function ensureUserSession(email: string) {
-	return sessionsByUser.get(email)?.session ?? (await rebuildSession(email, SessionManager.create(process.cwd(), userSessionDir(email))));
+	const activeKey = activeKeyByUser.get(email);
+	const active = activeKey ? sessionsByKey.get(activeKey) : undefined;
+	if (active) {
+		active.lastActive = Date.now();
+		return active;
+	}
+	const entry = await createSessionEntry(email, SessionManager.create(process.cwd(), userSessionDir(email)));
+	setActiveEntry(email, entry);
+	return entry;
 }
 
-// ---- 自管聊天队列：生成中的消息排队（支持编辑/立即执行/取消；SDK 内置队列只读，故自行管理）----
+// ---- 自管聊天队列（按会话路由）：生成中的消息排队（支持编辑/立即执行/取消；SDK 内置队列只读，故自行管理）----
 interface QueuedChat {
 	id: string;
 	text: string;
 }
-const chatQueueByUser = new Map<string, QueuedChat[]>();
+const chatQueueBySid = new Map<string, QueuedChat[]>(); // key = sessionKeyOf(email, sessionFile)
 const queuePumping = new Set<string>();
 
-/** 本轮回合结束后依次执行排队消息（每条独立一轮，各自有完整的 agent_end 收尾） */
-async function pumpQueue(email: string) {
-	if (queuePumping.has(email)) return;
-	const session = sessionsByUser.get(email)?.session;
-	if (!session || session.isStreaming) return;
-	queuePumping.add(email);
+/** 本轮回合结束后依次执行该会话的排队消息（每条独立一轮，各自有完整的 agent_end 收尾）；
+ *  后台会话（非当前活跃）队列排空后自动回收实例——文件已落盘，重开时从文件恢复 */
+async function pumpQueue(key: string) {
+	if (queuePumping.has(key)) return;
+	const entry = sessionsByKey.get(key);
+	if (!entry || entry.session.isStreaming) return;
+	const { email, sessionFile: sid, session } = entry;
+	queuePumping.add(key);
 	try {
 		for (;;) {
-			const q = chatQueueByUser.get(email) ?? [];
+			const q = chatQueueBySid.get(key) ?? [];
 			const next = q.shift();
-			broadcastTo(email, { type: "queue_update", queue: q });
+			broadcastTo(email, { type: "queue_update", sid, queue: q });
 			if (!next || session.isStreaming) break;
-			broadcastTo(email, { type: "agent_start" });
+			broadcastTo(email, { type: "agent_start", sid });
 			try {
 				await session.prompt(next.text);
 			} catch (err) {
-				broadcastPromptError(email, err);
+				broadcastPromptError(email, sid, err);
 			}
 		}
 	} finally {
-		queuePumping.delete(email);
+		queuePumping.delete(key);
+		// 非活跃会话在后台跑完且无排队：回收实例（活跃会话与浏览器登录态不受影响）
+		const cur = sessionsByKey.get(key);
+		if (cur && activeKeyByUser.get(email) !== key && !cur.session.isStreaming && (chatQueueBySid.get(key) ?? []).length === 0) {
+			disposeEntry(cur, true);
+		}
 	}
 }
 
-/** 系统提示词/技能配置变更后：重建所有活跃用户会话（保留各自的对话上下文） */
+/** 系统提示词/技能配置变更后：重建所有会话实例（保留各自的对话上下文；流式中的后台会话跳过，待其跑完后下次重建生效） */
 async function rebuildAllSessions() {
-	for (const [email, entry] of [...sessionsByUser]) {
-		const file = entry.session.sessionFile;
-		await rebuildSession(email, file ? SessionManager.open(file, userSessionDir(email), process.cwd()) : SessionManager.create(process.cwd(), userSessionDir(email)));
+	for (const entry of [...sessionsByKey.values()]) {
+		if (entry.session.isStreaming) continue;
+		const file = entry.sessionFile;
+		await rebuildEntry(entry.email, file ? SessionManager.open(file, userSessionDir(entry.email), process.cwd()) : SessionManager.create(process.cwd(), userSessionDir(entry.email)));
 	}
 }
 
@@ -359,9 +431,9 @@ function broadcastTo(email: string, payload: Record<string, unknown>) {
 }
 
 /** 广播 prompt 执行错误；用户主动停止（abort 类报错）不算错误，不弹横幅 */
-function broadcastPromptError(email: string, err: unknown) {
+function broadcastPromptError(email: string, sid: string, err: unknown) {
 	const message = err instanceof Error ? err.message : String(err);
-	if (!/abort|interrupt|cancel/i.test(message)) broadcastTo(email, { type: "error", message });
+	if (!/abort|interrupt|cancel/i.test(message)) broadcastTo(email, { type: "error", sid, message });
 }
 
 // ---- 登录态：HMAC 签名 cookie ----
@@ -684,8 +756,8 @@ const server = createServer(async (req, res) => {
 	}
 
 	if (req.method === "POST" && url === "/api/skills/toggle") {
-		const session = await ensureUserSession(user!.email);
-		if (session.isStreaming) return json(409, { error: "正在回复中，稍后再切换" });
+		const entry = await ensureUserSession(user!.email);
+		if (entry.session.isStreaming) return json(409, { error: "当前会话正在回复中，稍后再切换技能" });
 		let body = "";
 		for await (const chunk of req) body += chunk;
 		let name = "";
@@ -699,16 +771,22 @@ const server = createServer(async (req, res) => {
 		else disabledSkills.add(name);
 		await saveSkillState();
 		await refreshSkills();
-		// 以当前会话文件重建（保留对话历史），新 loader 的 skillsOverride 生效
-		const file = session.sessionFile;
-		await rebuildSession(user!.email, file ? SessionManager.open(file, userSessionDir(user!.email), process.cwd()) : SessionManager.create(process.cwd(), userSessionDir(user!.email)));
+		// 以当前会话文件重建活跃会话（保留对话历史与浏览器登录态），新 loader 的 skillsOverride 生效；
+		// 后台运行中的会话维持旧技能配置，待下次重建时生效
+		const file = entry.sessionFile;
+		await rebuildEntry(user!.email, file ? SessionManager.open(file, userSessionDir(user!.email), process.cwd()) : SessionManager.create(process.cwd(), userSessionDir(user!.email)));
 		return json(200, { ok: true, name, enabled });
 	}
 
 	if (req.method === "GET" && url === "/api/sessions") {
 		const list = await SessionManager.list(process.cwd(), userSessionDir(user!.email));
+		// running：该用户所有正在生成（含后台）的会话文件路径，前端侧栏画运行标记
+		const running = [...sessionsByKey.values()]
+			.filter((e) => e.email === user!.email && e.session.isStreaming)
+			.map((e) => e.sessionFile);
 		return json(200, {
-			current: sessionsByUser.get(user!.email)?.session.sessionFile ?? null,
+			current: (activeKeyByUser.get(user!.email) ? sessionsByKey.get(activeKeyByUser.get(user!.email)!) : undefined)?.sessionFile ?? null,
+			running,
 			sessions: list
 				.sort((a, b) => b.modified.getTime() - a.modified.getTime())
 				.map((s) => ({
@@ -721,15 +799,13 @@ const server = createServer(async (req, res) => {
 	}
 
 	if (req.method === "POST" && url === "/api/sessions/new") {
-		const session = await ensureUserSession(user!.email);
-		if (session.isStreaming) return json(409, { error: "正在回复中，稍后再切换" });
-		const fresh = await rebuildSession(user!.email, SessionManager.create(process.cwd(), userSessionDir(user!.email)));
-		return json(200, { ok: true, sessionFile: fresh.sessionFile });
+		// 旧会话若在生成中则转入后台继续跑（不打断），活跃指针切到新会话
+		const fresh = await createSessionEntry(user!.email, SessionManager.create(process.cwd(), userSessionDir(user!.email)));
+		setActiveEntry(user!.email, fresh);
+		return json(200, { ok: true, sessionFile: fresh.sessionFile, running: false });
 	}
 
 	if (req.method === "POST" && url === "/api/sessions/open") {
-		const session = await ensureUserSession(user!.email);
-		if (session.isStreaming) return json(409, { error: "正在回复中，稍后再切换" });
 		let body = "";
 		for await (const chunk of req) body += chunk;
 		let path = "";
@@ -742,16 +818,18 @@ const server = createServer(async (req, res) => {
 			return json(400, { error: "会话路径非法" });
 		}
 		try {
-			const restored = await rebuildSession(user!.email, SessionManager.open(path, dir, process.cwd()));
-			return json(200, { ok: true, messages: messageHistory(restored) });
+			// 旧会话若在生成中则转入后台继续跑；目标会话若后台仍在生成，running 告知前端显示"生成中"
+			const entry = await getOrCreateEntry(user!.email, SessionManager.open(path, dir, process.cwd()));
+			setActiveEntry(user!.email, entry);
+			return json(200, { ok: true, messages: messageHistory(entry.session), running: entry.session.isStreaming });
 		} catch (err) {
 			return json(400, { error: `打开会话失败: ${err instanceof Error ? err.message : String(err)}` });
 		}
 	}
 
 	if (req.method === "GET" && url === "/api/messages") {
-		const session = await ensureUserSession(user!.email);
-		return json(200, { messages: messageHistory(session) });
+		const entry = await ensureUserSession(user!.email);
+		return json(200, { messages: messageHistory(entry.session) });
 	}
 
 	if (req.method === "GET" && url === "/api/events") {
@@ -804,7 +882,9 @@ const server = createServer(async (req, res) => {
 	}
 
 	if (req.method === "POST" && url === "/api/chat") {
-		const session = await ensureUserSession(user!.email);
+		const entry = await ensureUserSession(user!.email);
+		const session = entry.session;
+		const key = sessionKeyOf(entry.email, entry.sessionFile);
 		let body = "";
 		for await (const chunk of req) body += chunk;
 		let message = "";
@@ -816,30 +896,32 @@ const server = createServer(async (req, res) => {
 		res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
 		if (session.isStreaming) {
 			// 回复进行中：默认进入自管等待队列（前端可对排队消息执行 立即/编辑/取消）
-			const q = chatQueueByUser.get(user!.email) ?? [];
+			const q = chatQueueBySid.get(key) ?? [];
 			const item: QueuedChat = { id: randomUUID(), text: message.trim() };
 			q.push(item);
-			chatQueueByUser.set(user!.email, q);
-			broadcastTo(user!.email, { type: "queue_update", queue: q });
+			chatQueueBySid.set(key, q);
+			broadcastTo(user!.email, { type: "queue_update", sid: entry.sessionFile, queue: q });
 			res.end(JSON.stringify({ ok: true, queued: true, id: item.id }));
 			return;
 		}
 		res.end(JSON.stringify({ ok: true }));
-		broadcastTo(user!.email, { type: "agent_start" });
+		broadcastTo(user!.email, { type: "agent_start", sid: entry.sessionFile });
 		try {
 			await session.prompt(message);
 		} catch (err) {
-			broadcastPromptError(user!.email, err);
+			broadcastPromptError(user!.email, entry.sessionFile, err);
 		}
 		return;
 	}
 
-	// ---- 停止生成：清空等待队列并中止当前回复（abort 后 agent_end 照常触发，前端照常收尾本轮）----
+	// ---- 停止生成：作用于当前活跃会话（清空其等待队列并中止回复；abort 后 agent_end 照常触发）----
+	// 后台会话如需停止：切回该会话再点停止
 	if (req.method === "POST" && url === "/api/stop") {
-		const session = await ensureUserSession(user!.email);
-		chatQueueByUser.set(user!.email, []);
-		broadcastTo(user!.email, { type: "queue_update", queue: [] });
-		if (session.isStreaming) await session.abort();
+		const entry = await ensureUserSession(user!.email);
+		const key = sessionKeyOf(entry.email, entry.sessionFile);
+		chatQueueBySid.set(key, []);
+		broadcastTo(user!.email, { type: "queue_update", sid: entry.sessionFile, queue: [] });
+		if (entry.session.isStreaming) await entry.session.abort();
 		return json(200, { ok: true });
 	}
 
@@ -854,14 +936,17 @@ const server = createServer(async (req, res) => {
 		try {
 			({ id, text } = JSON.parse(body));
 		} catch {}
-		const q = chatQueueByUser.get(user!.email) ?? [];
-		const session = await ensureUserSession(user!.email);
+		const entry = await ensureUserSession(user!.email);
+		const key = sessionKeyOf(entry.email, entry.sessionFile);
+		const session = entry.session;
+		const sid = entry.sessionFile;
+		const q = chatQueueBySid.get(key) ?? [];
 
 		// 全部插话：把整个队列合并为一条消息立即投递（Ctrl+Enter）
 		if (action === "promote-all") {
 			if (q.length === 0) return json(200, { ok: true, count: 0 });
-			chatQueueByUser.set(user!.email, []);
-			broadcastTo(user!.email, { type: "queue_update", queue: [] });
+			chatQueueBySid.set(key, []);
+			broadcastTo(user!.email, { type: "queue_update", sid, queue: [] });
 			const combined =
 				q.length === 1
 					? q[0].text
@@ -869,11 +954,11 @@ const server = createServer(async (req, res) => {
 			if (session.isStreaming) {
 				await session.prompt(combined, { streamingBehavior: "steer" });
 			} else {
-				broadcastTo(user!.email, { type: "agent_start" });
+				broadcastTo(user!.email, { type: "agent_start", sid });
 				try {
 					await session.prompt(combined);
 				} catch (err) {
-					broadcastPromptError(user!.email, err);
+					broadcastPromptError(user!.email, sid, err);
 				}
 			}
 			return json(200, { ok: true, count: q.length });
@@ -887,23 +972,23 @@ const server = createServer(async (req, res) => {
 			q[idx].text = String(text).trim();
 		} else {
 			const [item] = q.splice(idx, 1);
-			broadcastTo(user!.email, { type: "queue_update", queue: q });
+			broadcastTo(user!.email, { type: "queue_update", sid, queue: q });
 			if (action === "promote") {
 				// 立即执行：流式中以 steer 插入（当前步骤完成后生效）；空闲则作为新一轮
 				if (session.isStreaming) {
 					await session.prompt(item.text, { streamingBehavior: "steer" });
 				} else {
-					broadcastTo(user!.email, { type: "agent_start" });
+					broadcastTo(user!.email, { type: "agent_start", sid });
 					try {
 						await session.prompt(item.text);
 					} catch (err) {
-						broadcastPromptError(user!.email, err);
+						broadcastPromptError(user!.email, sid, err);
 					}
 				}
 				return json(200, { ok: true });
 			}
 		}
-		broadcastTo(user!.email, { type: "queue_update", queue: q });
+		broadcastTo(user!.email, { type: "queue_update", sid, queue: q });
 		return json(200, { ok: true });
 	}
 

@@ -26,9 +26,7 @@ export interface SessionItem {
 	name: string;
 	modified: string;
 	messageCount: number;
-}
-
-export interface ReportTask {
+}export interface ReportTask {
 	id: string;
 	title: string;
 	status: "queued" | "running" | "done" | "failed";
@@ -83,10 +81,10 @@ export const api = {
 	me: () => json<{ user: User | null }>("/api/auth/me"),
 	logout: () => fetch("/api/auth/logout", { method: "POST" }),
 
-	sessions: () => json<{ current: string | null; sessions: SessionItem[] }>("/api/sessions"),
-	newSession: () => json<{ ok: boolean }>("/api/sessions/new", post()),
+	sessions: () => json<{ current: string | null; running: string[]; sessions: SessionItem[] }>("/api/sessions"),
+	newSession: () => json<{ ok: boolean; sessionFile?: string }>("/api/sessions/new", post()),
 	openSession: (path: string) =>
-		json<{ ok: boolean; messages: ChatMessage[] }>("/api/sessions/open", post({ path })),
+		json<{ ok: boolean; messages: ChatMessage[]; running?: boolean }>("/api/sessions/open", post({ path })),
 	messages: () => json<{ messages: ChatMessage[] }>("/api/messages"),
 	chat: (message: string) => json<{ ok: boolean; queued?: boolean; id?: string }>("/api/chat", post({ message })),
 	stop: () => json<{ ok: boolean }>("/api/stop", post({})),

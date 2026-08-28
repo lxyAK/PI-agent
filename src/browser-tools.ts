@@ -30,31 +30,48 @@ function getBrowser(): Promise<Browser> {
 	return browserPromise;
 }
 
-// 每用户常驻一个 page（保留 cookie、滚动位置等，便于多轮连续操作）
-const pagesByUser = new Map<string, Promise<Page>>();
-async function getUserPage(email: string): Promise<Page> {
-	let cached = pagesByUser.get(email);
+// 每会话常驻一个 page（scope = 会话文件路径；同一用户多个会话并行跑时互不共用页面，
+// cookie/storage 随会话保留，切回时接着用）
+const pagesByScope = new Map<string, Promise<Page>>();
+function scopeKey(email: string, scope: string) {
+	return email + "\n" + scope;
+}
+async function getScopePage(email: string, scope: string): Promise<Page> {
+	const key = scopeKey(email, scope);
+	let cached = pagesByScope.get(key);
 	if (!cached) {
 		cached = (async () => {
 			const context = await (await getBrowser()).newContext({ userAgent: USER_AGENT });
 			return context.newPage();
 		})();
-		pagesByUser.set(email, cached);
+		pagesByScope.set(key, cached);
 	}
 	return cached;
 }
 
 /** 页面崩溃/导航失败时丢弃缓存 page，下次调用自动重建（最多重试一次） */
-async function withUserPage<T>(email: string, fn: (page: Page) => Promise<T>): Promise<T> {
+async function withScopePage<T>(email: string, scope: string, fn: (page: Page) => Promise<T>): Promise<T> {
 	for (let attempt = 0; attempt < 2; attempt++) {
 		try {
-			return await fn(await getUserPage(email));
+			return await fn(await getScopePage(email, scope));
 		} catch (err) {
-			pagesByUser.delete(email);
+			pagesByScope.delete(scopeKey(email, scope));
 			if (attempt === 1) throw err;
 		}
 	}
 	throw new Error("unreachable");
+}
+
+/** 释放某会话的浏览器 Context（后台会话跑完回收时调用；活跃会话不受影响） */
+export function releaseBrowserScope(email: string, scope: string) {
+	const key = scopeKey(email, scope);
+	const cached = pagesByScope.get(key);
+	if (!cached) return;
+	pagesByScope.delete(key);
+	void cached.then(
+		(page) => void page.context().close().catch(() => {}),
+		() => {},
+	);
 }
 
 function textResult(text: string, isError = false) {
@@ -70,10 +87,10 @@ function clip(text: string, max: number) {
 }
 
 /**
- * 为指定用户构建一套浏览器工具（依赖 email 定位其专属 page，
- * 与会话隔离同一原则：rebuildSession 时按用户实例化注入 customTools）
+ * 为指定用户构建一套浏览器工具（依赖 email + scope 定位其专属 page；
+ * scope 为会话文件路径：多会话并行时各用各的 Context，同会话重建（技能变更）时登录态保留）
  */
-export function makeBrowserTools(email: string) {
+export function makeBrowserTools(email: string, scope: string) {
 	const browserNavigateTool = defineTool({
 		name: "browser_navigate",
 		label: "浏览器打开",
@@ -85,7 +102,7 @@ export function makeBrowserTools(email: string) {
 			url: Type.String({ description: "完整网址，必须含 http:// 或 https:// 前缀" }),
 		}),
 		execute: async (_id, { url }) =>
-			withUserPage(email, async (page) => {
+			withScopePage(email, scope, async (page) => {
 				let parsed: URL;
 				try {
 					parsed = new URL(url);
@@ -111,7 +128,7 @@ export function makeBrowserTools(email: string) {
 		description: "读取当前浏览器页面的无障碍结构树（YAML）：元素角色、名称、层级。用于了解页面结构、找按钮链接，或正文较短时直接阅读。",
 		parameters: Type.Object({}),
 		execute: async () =>
-			withUserPage(email, async (page) => {
+			withScopePage(email, scope, async (page) => {
 				const snap = await page.locator("body").ariaSnapshot();
 				return textResult(clip(snap || "（页面无可见内容）", SNAPSHOT_MAX_CHARS));
 			}).catch((err: unknown) =>
@@ -130,7 +147,7 @@ export function makeBrowserTools(email: string) {
 			expression: Type.String({ description: '要执行的 JS 表达式，如 "document.body.innerText.slice(0, 20000)"' }),
 		}),
 		execute: async (_id, { expression }) =>
-			withUserPage(email, async (page) => {
+			withScopePage(email, scope, async (page) => {
 				const value = await page.evaluate(expression);
 				let out: string;
 				if (typeof value === "string") {

@@ -27,6 +27,8 @@ interface Streaming {
 	ts: number;
 	/** 用户点了停止：流式气泡立即显示"已中断"，turn_end 封口时带入消息 */
 	interrupted: boolean;
+	/** 切回仍在后台生成的会话：只显示占位状态，完成时整段从服务端重取（错过切走前的增量） */
+	background?: boolean;
 }
 
 /** 工具折叠卡片：折叠态一行（状态图标+工具名+参数摘要），展开看结果预览；历史消息无数据仍用徽标行 */
@@ -273,6 +275,9 @@ function StreamingBubble({ s }: { s: Streaming }) {
 				<span className="cursor" />
 			)}
 			{s.text && <span className="cursor" />}
+			{s.background && !s.text && !s.thinking && s.tools.length === 0 && (
+				<div className="bg-running">⤿ 本会话正在后台生成，完成后自动展示…</div>
+			)}
 			{s.interrupted && (
 				<div className="msg-foot">
 					<span className="interrupt-mark">⛔ 已中断，等待收尾…</span>
@@ -289,8 +294,10 @@ export function ChatView() {
 	const [busy, setBusy] = useState(false);
 	const [connected, setConnected] = useState(false);
 	const [errors, setErrors] = useState<string[]>([]);
-	// 当前会话标识（后端 sessionFile 绝对路径，含按用户隔离的目录），草稿按它分存
+	// 当前会话标识（后端 sessionFile 绝对路径，含按用户隔离的目录），草稿按它分存；
+	// 同时是 SSE 事件的会话路由键（sid）——非本会话的事件（后台运行的其它会话）不入当前视图
 	const [sessionKey, setSessionKey] = useState("");
+	const sidRef = useRef("");
 	const now = useNow();
 	const chatRef = useRef<HTMLDivElement>(null);
 	// 智能滚动：贴底（<32px）才跟随，用户上滚即停跟并露出"回到底部"按钮；force 时强制落底
@@ -309,19 +316,36 @@ export function ChatView() {
 			if (el && (force || autoFollowRef.current)) el.scrollTop = el.scrollHeight;
 		});
 
-	// 初始加载当前会话历史，并取当前会话标识（草稿键）
+	// 初始加载当前会话历史，并取当前会话标识（草稿键 + SSE 过滤键）
 	useEffect(() => {
 		api.messages().then((d) => setMessages(d.messages));
-		api.sessions().then((d) => setSessionKey(d.current ?? "")).catch(() => {});
+		api.sessions()
+			.then((d) => {
+				sidRef.current = d.current ?? "";
+				setSessionKey(d.current ?? "");
+			})
+			.catch(() => {});
 	}, []);
 
-	// 侧栏切换会话的通知（携带新会话的历史消息）
+	// 侧栏切换会话的通知（携带新会话的历史消息、后台运行状态与会话 sid——同步更新过滤键防竞态）
 	useEffect(() => {
 		const h = (e: Event) => {
 			setErrors([]);
-			const detail = (e as CustomEvent).detail;
-			setMessages(detail ?? []);
-			api.sessions().then((d) => setSessionKey(d.current ?? "")).catch(() => {});
+			const detail = (e as CustomEvent).detail as { messages?: ChatMessage[]; running?: boolean; sid?: string } | undefined;
+			setMessages(detail?.messages ?? []);
+			// 丢弃旧会话的流式残留，重置忙碌态；新会话若后台仍在生成则显示占位气泡
+			streamingRef.current = null;
+			setStreaming(null);
+			setBusy(false);
+			if (typeof detail?.sid === "string") {
+				sidRef.current = detail.sid;
+				setSessionKey(detail.sid);
+			}
+			if (detail?.running) {
+				setBusy(true);
+				streamingRef.current = { thinking: "", text: "", tools: [], queue: [], files: [], ts: Date.now(), interrupted: false, background: true };
+				setStreaming(streamingRef.current);
+			}
 			scroll(true);
 		};
 		window.addEventListener("session-opened", h);
@@ -337,6 +361,12 @@ export function ChatView() {
 		es.onerror = () => setConnected(false);
 		es.onmessage = (e) => {
 			const ev = JSON.parse(e.data);
+			// 会话路由：后台运行的其它会话事件不入当前视图（其 turn_end 仅触发侧栏刷新）
+			const sid = typeof ev.sid === "string" ? ev.sid : "";
+			if (sid && sidRef.current && sid !== sidRef.current) {
+				if (ev.type === "turn_end") window.dispatchEvent(new Event("sessions-changed"));
+				return;
+			}
 			// 懒初始化：排队消息触发的新一轮没有 agent_start（无 HTTP 请求挂载），流式事件到达时自建气泡
 			const ensure = () => {
 				streamingRef.current ??= { thinking: "", text: "", tools: [], queue: [], files: [], ts: Date.now(), interrupted: false };
@@ -433,7 +463,10 @@ export function ChatView() {
 					const s = streamingRef.current;
 					streamingRef.current = null;
 					setStreaming(null);
-					if (s && (s.text || s.files.length > 0 || s.interrupted)) {
+					if (s?.background) {
+						// 后台切回的会话：切走前累积的增量不在本地，整段从服务端重取完整历史
+						api.messages().then((d) => setMessages(d.messages)).catch(() => {});
+					} else if (s && (s.text || s.files.length > 0 || s.interrupted)) {
 						setMessages((m) => [
 							...(Array.isArray(m) ? m : []),
 							{
