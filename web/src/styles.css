@@ -1,31 +1,40 @@
+/*
+ * 组件皮肤层：视觉语言对齐 dsh（deepseek-harness）暗色设计——
+ * 中性蓝灰底色阶梯、DeepSeek 蓝强调、白 6%/12% 透明度描边、
+ * 748px 居中内容列 + 16px 间距节奏、用户气泡 22px 圆角、助手消息平铺无气泡。
+ * 颜色一律引用 theme.css 的 --pi-* 语义令牌；类名与结构不动，仅换皮。
+ */
 :root {
-	--bg: #0f1117;
-	--panel: #171a23;
-	--border: #2a2f3d;
-	--text: #e6e9f0;
-	--muted: #8b93a7;
-	--accent: #6c8cff;
-	--accent-weak: rgba(108, 140, 255, 0.14);
-	--error: #ff6b6b;
-	--ok: #4cd97b;
-	--warn: #f5c451;
+	/* 兼容别名：老规则继续生效，值全部指向新令牌 */
+	--bg: var(--pi-bg-base);
+	--panel: var(--pi-bg-panel);
+	--border: var(--pi-border);
+	--text: var(--pi-text);
+	--muted: var(--pi-text-tertiary);
+	--accent: var(--pi-accent);
+	--accent-weak: var(--pi-accent-weak);
+	--error: var(--pi-error);
+	--ok: var(--pi-ok);
+	--warn: var(--pi-warn);
 }
 * {
 	box-sizing: border-box;
 }
 body {
 	margin: 0;
-	font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
-	background: var(--bg);
-	color: var(--text);
+	font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+	background: var(--pi-bg-base);
+	color: var(--pi-text);
 	height: 100vh;
+	font-size: 14px;
+	-webkit-font-smoothing: antialiased;
 }
 #root {
 	height: 100vh;
 }
 .center-note {
 	text-align: center;
-	color: var(--muted);
+	color: var(--pi-text-caption);
 	padding-top: 40vh;
 }
 
@@ -37,9 +46,10 @@ body {
 #login h1 {
 	font-size: 22px;
 	margin-bottom: 6px;
+	font-weight: 600;
 }
 #login p {
-	color: var(--muted);
+	color: var(--pi-text-tertiary);
 	font-size: 13px;
 	margin-bottom: 28px;
 }
@@ -47,16 +57,18 @@ body {
 	display: inline-flex;
 	align-items: center;
 	gap: 10px;
-	background: #fff;
-	color: #1f1f1f;
+	background: var(--dsw-static-neutral-bluish-50);
+	color: var(--dsw-static-neutral-bluish-950);
 	border: none;
-	border-radius: 10px;
+	border-radius: 12px;
 	padding: 12px 26px;
 	font-size: 15px;
+	font-weight: 500;
 	cursor: pointer;
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
 }
 #googleBtn:hover {
-	box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.15);
+	box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
 }
 .sub-note {
 	font-size: 12px;
@@ -74,15 +86,21 @@ body {
 }
 #login form input {
 	text-align: left;
+	background: var(--dsw-static-neutral-bluish-900);
+	border-color: var(--pi-border);
 }
 #login form button {
 	padding: 11px;
-	border-radius: 10px;
+	border-radius: 12px;
 	border: none;
-	background: var(--accent);
+	background: var(--pi-accent-strong);
 	color: #fff;
 	font-size: 14px;
+	font-weight: 500;
 	cursor: pointer;
+}
+#login form button:hover {
+	background: var(--pi-accent);
 }
 .form-aux {
 	display: flex;
@@ -91,12 +109,12 @@ body {
 	margin-bottom: 16px;
 }
 .form-aux a {
-	color: var(--accent);
+	color: var(--pi-accent);
 	font-size: 13px;
 	cursor: pointer;
 }
 .form-error {
-	color: var(--error);
+	color: var(--pi-error);
 	font-size: 13px;
 }
 .divider {
@@ -105,7 +123,7 @@ body {
 	gap: 12px;
 	width: 300px;
 	margin: 0 auto 16px;
-	color: var(--muted);
+	color: var(--pi-text-caption);
 	font-size: 12px;
 }
 .divider::before,
@@ -113,7 +131,7 @@ body {
 	content: "";
 	flex: 1;
 	height: 1px;
-	background: var(--border);
+	background: var(--pi-border-weak);
 }
 
 /* ---- 主框架 ---- */
@@ -122,24 +140,25 @@ body {
 	height: 100vh;
 }
 aside {
-	width: 230px;
-	border-right: 1px solid var(--border);
+	width: 256px;
+	border-right: 1px solid var(--pi-border-weak);
+	background: var(--pi-bg-sidebar);
 	display: flex;
 	flex-direction: column;
 }
 .user {
-	padding: 14px 16px;
-	border-bottom: 1px solid var(--border);
+	padding: 16px;
+	border-bottom: 1px solid var(--pi-border-weak);
 	font-size: 13px;
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 10px;
 }
 .avatar {
-	width: 26px;
-	height: 26px;
+	width: 28px;
+	height: 28px;
 	border-radius: 50%;
-	background: var(--accent);
+	background: var(--pi-accent-strong);
 	color: #fff;
 	display: flex;
 	align-items: center;
@@ -152,63 +171,68 @@ aside {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	color: var(--pi-text-secondary);
 }
 .user a {
-	color: var(--muted);
+	color: var(--pi-text-caption);
 	font-size: 12px;
 	cursor: pointer;
+}
+.user a:hover {
+	color: var(--pi-text);
 }
 .nav {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: 2px;
 	padding: 10px;
 }
 .nav button {
 	padding: 9px 12px;
-	border-radius: 8px;
+	border-radius: 10px;
 	border: none;
 	background: none;
-	color: var(--muted);
+	color: var(--pi-text-secondary);
 	cursor: pointer;
 	font-size: 13px;
 	text-align: left;
 }
 .nav button:hover {
-	background: var(--panel);
-	color: var(--text);
+	background: var(--pi-bg-hover);
+	color: var(--pi-text);
 }
 .nav button.active {
-	background: var(--accent-weak);
-	color: var(--accent);
+	background: var(--dsw-static-neutral-bluish-800);
+	color: var(--pi-text);
 }
 /* 配置客户端（admin.html）侧栏的返回聊天链接 */
 .nav .back-link {
 	display: block;
 	margin-top: 10px;
 	padding: 9px 12px;
-	border-radius: 8px;
-	color: var(--muted);
+	border-radius: 10px;
+	color: var(--pi-text-secondary);
 	font-size: 13px;
 	text-decoration: none;
 }
 .nav .back-link:hover {
-	background: var(--panel);
-	color: var(--text);
+	background: var(--pi-bg-hover);
+	color: var(--pi-text);
 }
 #newChat {
 	margin: 4px 12px 12px;
 	padding: 9px;
-	border-radius: 8px;
-	border: 1px dashed var(--border);
+	border-radius: 10px;
+	border: 1px solid var(--pi-border);
 	background: none;
-	color: var(--text);
+	color: var(--pi-text);
 	cursor: pointer;
 	font-size: 13px;
 }
 #newChat:hover {
-	border-color: var(--accent);
-	color: var(--accent);
+	border-color: var(--pi-accent);
+	color: var(--pi-accent);
+	background: var(--pi-accent-tint);
 }
 #newChat:disabled {
 	opacity: 0.5;
@@ -221,19 +245,19 @@ aside {
 }
 .sess {
 	padding: 9px 10px;
-	border-radius: 8px;
+	border-radius: 10px;
 	font-size: 12px;
-	color: var(--muted);
+	color: var(--pi-text-secondary);
 	cursor: pointer;
 	margin-bottom: 2px;
 }
 .sess:hover {
-	background: var(--panel);
-	color: var(--text);
+	background: var(--dsw-static-neutral-bluish-850);
+	color: var(--pi-text);
 }
 .sess.active {
-	background: var(--accent-weak);
-	color: var(--accent);
+	background: var(--dsw-static-neutral-bluish-800);
+	color: var(--pi-text);
 }
 .sess .t {
 	display: block;
@@ -243,21 +267,13 @@ aside {
 }
 .sess .d {
 	font-size: 10px;
-	opacity: 0.7;
+	color: var(--pi-text-caption);
 }
 /* 会话行"后台生成中"标记 */
 .sess .run-dot {
-	color: var(--ok);
+	color: var(--pi-ok-bright);
 	margin-right: 4px;
 	animation: pulse 1.2s ease-in-out infinite;
-}
-
-/* ---- 切回后台生成会话的占位提示 ---- */
-.bg-running {
-	color: var(--muted);
-	font-size: 12px;
-	font-style: italic;
-	margin: 2px 0;
 }
 
 main {
@@ -265,10 +281,11 @@ main {
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
+	background: var(--pi-bg-base);
 }
 header {
-	padding: 12px 20px;
-	border-bottom: 1px solid var(--border);
+	padding: 14px 24px 12px;
+	border-bottom: 1px solid var(--pi-border-weak);
 	display: flex;
 	align-items: baseline;
 	gap: 10px;
@@ -279,42 +296,61 @@ header h1 {
 	font-weight: 600;
 }
 header span {
-	color: var(--muted);
+	color: var(--pi-text-caption);
 	font-size: 12px;
 }
 #status {
 	margin-left: auto;
 }
 #status.online {
-	color: var(--ok);
+	color: var(--pi-ok-bright);
 }
 
-/* ---- 聊天 ---- */
+/* ---- 聊天：748px 居中列 + 16px 节奏 ---- */
 #chat {
 	flex: 1;
 	overflow-y: auto;
-	padding: 20px;
+	padding: 24px max(24px, calc((100% - var(--pi-content-width)) / 2)) 16px;
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
+	gap: 16px;
 }
 .msg {
-	max-width: 78%;
-	padding: 10px 14px;
-	border-radius: 12px;
+	max-width: 85%;
+	border-radius: 22px;
 	white-space: pre-wrap;
 	word-break: break-word;
-	line-height: 1.6;
-	font-size: 14px;
+	line-height: 1.65;
+	font-size: 15px;
 }
 .msg.user {
 	align-self: flex-end;
-	background: var(--accent);
-	color: #fff;
-	border-bottom-right-radius: 4px;
+	background: var(--pi-bg-bubble);
+	color: var(--pi-text);
+	padding: 10px 16px;
+	border-bottom-right-radius: 8px;
+}
+.msg.assistant {
+	/* dsh 风格：助手消息平铺无气泡，占满内容列 */
+	align-self: stretch;
+	max-width: 100%;
+	background: none;
+	border: none;
+	padding: 0;
+	border-radius: 0;
+}
+.msg.error {
+	align-self: center;
+	max-width: 100%;
+	background: rgba(242, 90, 90, 0.1);
+	border: 1px solid var(--pi-error);
+	border-radius: 12px;
+	padding: 10px 14px;
+	color: var(--pi-error);
+	font-size: 13px;
 }
 
-/* ---- 智能滚动：用户上滚后出现的"回到底部"悬浮按钮（sticky 吸附滚动区底边） ---- */
+/* ---- 智能滚动：用户上滚后出现的"回到底部"悬浮按钮 ---- */
 .jump-bottom {
 	position: sticky;
 	bottom: 8px;
@@ -322,19 +358,19 @@ header span {
 	margin-top: 4px;
 	padding: 6px 16px;
 	border-radius: 999px;
-	border: 1px solid var(--border);
-	background: var(--panel);
-	color: var(--muted);
+	border: 1px solid var(--pi-border);
+	background: var(--pi-bg-bubble);
+	color: var(--pi-text-secondary);
 	font-size: 12px;
 	cursor: pointer;
-	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 .jump-bottom:hover {
-	color: var(--text);
-	border-color: var(--accent);
+	color: var(--pi-text);
+	border-color: var(--pi-accent);
 }
 
-/* ---- 产物文件芯片（工具生成文件的下载入口） ---- */
+/* ---- 产物文件芯片 ---- */
 .file-chips {
 	display: flex;
 	flex-wrap: wrap;
@@ -344,48 +380,34 @@ header span {
 .file-chip {
 	padding: 5px 12px;
 	border-radius: 999px;
-	border: 1px solid var(--accent);
-	background: var(--accent-weak);
-	color: var(--accent);
+	border: 1px solid transparent;
+	background: var(--pi-accent-weak);
+	color: var(--pi-accent);
 	font-size: 12px;
 	text-decoration: none;
 }
 .file-chip:hover {
-	background: var(--accent);
+	background: var(--pi-accent);
 	color: #fff;
 }
-.msg.assistant {
-	align-self: flex-start;
-	background: var(--panel);
-	border: 1px solid var(--border);
-	border-bottom-left-radius: 4px;
-}
-.msg.error {
-	align-self: stretch;
-	max-width: 100%;
-	background: rgba(255, 107, 107, 0.1);
-	border: 1px solid var(--error);
-	color: var(--error);
-	font-size: 13px;
-}
+
 .msg .thinking-wrap {
-	margin: 4px 0 8px;
+	margin: 0 0 10px;
 }
 .thinking-header {
 	display: flex;
 	align-items: center;
 	gap: 10px;
 	background: none;
-	border: 1px solid var(--border);
+	border: none;
 	border-radius: 8px;
-	padding: 4px 12px;
+	padding: 3px 0;
 	cursor: pointer;
-	color: var(--muted);
+	color: var(--pi-text-caption);
 	font-size: 12px;
 }
 .thinking-header:hover {
-	border-color: var(--accent);
-	color: var(--text);
+	color: var(--pi-text-secondary);
 }
 .thinking-label.pulsing {
 	animation: pulse 1.2s ease-in-out infinite;
@@ -401,16 +423,19 @@ header span {
 	opacity: 0.8;
 }
 .msg .thinking {
-	color: var(--muted);
+	color: var(--pi-text-caption);
 	font-size: 12px;
 	font-style: italic;
-	border-left: 2px solid var(--border);
-	padding-left: 8px;
+	border-left: 2px solid var(--pi-border);
+	padding-left: 10px;
 	margin: 6px 0 4px;
 	white-space: pre-wrap;
 	max-height: 300px;
 	overflow-y: auto;
+	line-height: 1.7;
 }
+
+/* ---- 工具徽标行（历史消息） ---- */
 .tools {
 	display: flex;
 	flex-wrap: wrap;
@@ -420,65 +445,69 @@ header span {
 .tool {
 	font-size: 11px;
 	padding: 2px 8px;
-	border-radius: 10px;
-	background: var(--accent-weak);
-	color: var(--accent);
-	border: 1px solid transparent;
+	border-radius: 8px;
+	background: var(--pi-accent-tint);
+	color: var(--pi-accent);
+	border: 1px solid var(--pi-border-weak);
 }
 .tool.done {
-	border-color: var(--ok);
+	border-color: rgba(78, 209, 126, 0.4);
 }
 .tool.fail {
-	border-color: var(--error);
-	color: var(--error);
+	border-color: var(--pi-error);
+	color: var(--pi-error);
 }
 
-/* ---- 工具折叠卡片（流式工具调用；历史消息仍用上方徽标行） ---- */
+/* ---- 工具折叠卡片（流式工具调用） ---- */
 .tools.cards {
 	flex-direction: column;
 	flex-wrap: nowrap;
 	gap: 4px;
 	align-items: stretch;
+	margin-bottom: 10px;
 }
 .tool-card {
-	border: 1px solid var(--border);
-	border-radius: 8px;
-	background: rgba(255, 255, 255, 0.02);
+	border: 1px solid var(--pi-border-weak);
+	border-radius: 12px;
+	background: var(--pi-accent-tint);
 	overflow: hidden;
 }
+.tool-card:hover {
+	border-color: var(--pi-border);
+}
 .tool-card.fail {
-	border-color: var(--error);
+	border-color: var(--pi-error);
 }
 .tool-card-head {
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	width: 100%;
-	padding: 4px 10px;
+	padding: 5px 12px;
 	background: none;
 	border: none;
-	color: var(--muted);
+	color: var(--pi-text-secondary);
 	font-size: 11px;
 	cursor: pointer;
 	text-align: left;
 }
 .tool-card-head:hover {
-	color: var(--text);
+	color: var(--pi-text);
 }
 .tool-ico {
 	flex: none;
 	width: 14px;
 	text-align: center;
-	color: var(--accent);
+	color: var(--pi-accent);
 }
 .tool-ico.running {
 	animation: pulse 1.2s ease-in-out infinite;
 }
 .tool-ico.done {
-	color: var(--ok);
+	color: var(--pi-ok-bright);
 }
 .tool-ico.fail {
-	color: var(--error);
+	color: var(--pi-error);
 }
 .tool-card-head .tool-name {
 	flex: none;
@@ -498,21 +527,22 @@ header span {
 	opacity: 0.7;
 }
 .tool-result {
-	padding: 6px 10px;
-	border-top: 1px dashed var(--border);
-	color: var(--muted);
+	padding: 8px 12px;
+	border-top: 1px dashed var(--pi-border-weak);
+	color: var(--pi-text-caption);
 	font-size: 11px;
 	font-family: Consolas, monospace;
 	white-space: pre-wrap;
 	word-break: break-all;
 	max-height: 160px;
 	overflow-y: auto;
+	line-height: 1.6;
 }
 .cursor {
 	display: inline-block;
 	width: 7px;
 	height: 15px;
-	background: var(--accent);
+	background: var(--pi-accent);
 	margin-left: 2px;
 	vertical-align: text-bottom;
 	animation: blink 0.9s infinite;
@@ -531,22 +561,22 @@ header span {
 	gap: 10px;
 	margin-top: 6px;
 	font-size: 10px;
-	color: var(--muted);
+	color: var(--pi-text-caption);
 }
 .msg.user .msg-foot {
-	color: rgba(255, 255, 255, 0.72);
+	color: var(--pi-text-caption);
 }
 .msg-time {
 	white-space: nowrap;
 }
 .interrupt-mark {
-	color: var(--warn);
+	color: var(--pi-warn);
 	white-space: nowrap;
 }
 .copy-btn {
 	border: none;
 	background: none;
-	color: var(--muted);
+	color: var(--pi-text-caption);
 	font-size: 10px;
 	cursor: pointer;
 	padding: 1px 5px;
@@ -564,18 +594,18 @@ header span {
 	}
 }
 .copy-btn:hover {
-	color: var(--accent);
-	background: rgba(255, 255, 255, 0.08);
+	color: var(--pi-accent);
+	background: var(--pi-bg-hover);
 }
 .msg.user .copy-btn {
-	color: rgba(255, 255, 255, 0.72);
+	color: var(--pi-text-caption);
 }
 .msg.user .copy-btn:hover {
-	color: #fff;
-	background: rgba(0, 0, 0, 0.15);
+	color: var(--pi-text);
+	background: var(--pi-bg-active);
 }
 
-/* ---- thinking 流式末行（折叠态的进度预览） ---- */
+/* ---- thinking 流式末行 ---- */
 .thinking-tail {
 	flex: 1;
 	min-width: 0;
@@ -586,110 +616,16 @@ header span {
 	opacity: 0.75;
 	text-align: left;
 }
-.msg a,
-.download {
-	color: var(--ok);
-}
-form {
-	display: flex;
-	gap: 10px;
-	padding: 14px 20px;
-	border-top: 1px solid var(--border);
-}
-input {
-	flex: 1;
-	padding: 11px 14px;
-	border-radius: 10px;
-	border: 1px solid var(--border);
-	background: var(--panel);
-	color: var(--text);
-	font-size: 14px;
-	outline: none;
-}
-input:focus {
-	border-color: var(--accent);
-}
-button.send,
-#reportBody form button {
-	padding: 11px 22px;
-	border-radius: 10px;
-	border: none;
-	background: var(--accent);
-	color: #fff;
-	font-size: 14px;
-	cursor: pointer;
-}
-button.send.stop {
-	background: var(--error);
-}
-button:disabled {
-	opacity: 0.45;
-	cursor: not-allowed;
-}
-/* ---- 聊天输入区：附件上传 ---- */
-form.chat-form {
-	flex-wrap: wrap;
-	align-items: center;
-}
-.chat-form .input-row {
-	display: flex;
-	gap: 10px;
-	flex: 1;
-}
-.attach-btn {
-	cursor: pointer;
-	font-size: 17px;
-	padding: 8px 12px;
-	border-radius: 10px;
-	border: 1px solid var(--border);
-	background: var(--panel);
-	user-select: none;
-}
-.attach-btn:hover {
-	border-color: var(--accent);
-}
-.chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	width: 100%;
-}
-.chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	padding: 4px 6px 4px 10px;
-	border-radius: 999px;
-	background: var(--panel);
-	border: 1px solid var(--border);
+
+/* ---- 切回后台生成会话的占位提示 ---- */
+.bg-running {
+	color: var(--pi-text-caption);
 	font-size: 12px;
+	font-style: italic;
+	margin: 2px 0;
 }
-/* 文件名超长时自身截断，保证右侧删除按钮始终可见 */
-.chip .chip-name {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	max-width: 200px;
-}
-.chip .chip-x {
-	border: none;
-	background: none;
-	color: var(--muted);
-	cursor: pointer;
-	font-size: 14px;
-	line-height: 1;
-	padding: 1px 5px;
-	border-radius: 50%;
-}
-.chip .chip-x:hover {
-	color: var(--error);
-	background: rgba(255, 255, 255, 0.08);
-}
-.chip.error {
-	color: var(--error);
-	border-color: var(--error);
-}
-/* 排队消息卡片（流式气泡内）：⏳ 内容 + ⚡立即/✏️编辑/×取消 */
+
+/* 排队消息卡片 */
 .queue-list {
 	display: flex;
 	flex-direction: column;
@@ -700,9 +636,9 @@ form.chat-form {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 6px 10px;
-	border-radius: 8px;
-	background: var(--accent-weak);
+	padding: 6px 12px;
+	border-radius: 10px;
+	background: var(--pi-accent-weak);
 	font-size: 13px;
 }
 .queue-item .q-mark {
@@ -723,7 +659,7 @@ form.chat-form {
 .queue-item .q-edit-actions button {
 	border: none;
 	background: none;
-	color: var(--muted);
+	color: var(--pi-text-caption);
 	cursor: pointer;
 	font-size: 13px;
 	padding: 2px 6px;
@@ -731,8 +667,8 @@ form.chat-form {
 }
 .queue-item .q-actions button:hover,
 .queue-item .q-edit-actions button:hover {
-	background: rgba(255, 255, 255, 0.08);
-	color: var(--text);
+	background: var(--pi-bg-active);
+	color: var(--pi-text);
 }
 .queue-item.editing {
 	flex-direction: column;
@@ -742,13 +678,16 @@ form.chat-form {
 	resize: vertical;
 	min-height: 44px;
 	padding: 8px 10px;
-	border-radius: 8px;
-	border: 1px solid var(--border);
-	background: var(--panel);
-	color: var(--text);
+	border-radius: 10px;
+	border: 1px solid var(--pi-border);
+	background: var(--pi-bg-bubble);
+	color: var(--pi-text);
 	font-size: 13px;
 	font-family: inherit;
 	outline: none;
+}
+.queue-item.editing textarea:focus {
+	border-color: var(--pi-accent);
 }
 .queue-item .q-edit-actions {
 	display: flex;
@@ -756,50 +695,187 @@ form.chat-form {
 	justify-content: flex-end;
 }
 .queue-item .q-edit-actions button.primary {
-	color: var(--accent);
+	color: var(--pi-accent);
 	font-weight: 600;
 }
-/* 全部插话发送按钮（队列底部） */
 .queue-list .q-promote-all {
 	align-self: flex-start;
 	border: none;
 	background: none;
-	color: var(--accent);
+	color: var(--pi-accent);
 	font-size: 12px;
 	cursor: pointer;
 	padding: 2px 6px;
 	border-radius: 6px;
 }
 .queue-list .q-promote-all:hover {
-	background: var(--accent-weak);
+	background: var(--pi-accent-weak);
 }
 .hint {
 	text-align: center;
-	color: var(--muted);
-	font-size: 12px;
+	color: var(--pi-text-caption);
+	font-size: 13px;
 	margin: auto;
+}
+
+/* ---- 聊天输入区：卡片式（dsh 输入卡比内容列宽 32px，居中悬浮） ---- */
+form {
+	display: flex;
+	gap: 10px;
+	padding: 14px 24px;
+	border-top: 1px solid var(--pi-border-weak);
+}
+input {
+	flex: 1;
+	padding: 11px 14px;
+	border-radius: 12px;
+	border: 1px solid var(--pi-border);
+	background: var(--dsw-static-neutral-bluish-900);
+	color: var(--pi-text);
+	font-size: 14px;
+	outline: none;
+}
+input:focus {
+	border-color: var(--pi-accent);
+}
+input::placeholder {
+	color: var(--pi-text-caption);
+}
+button.send,
+#reportBody form button {
+	padding: 10px 22px;
+	border-radius: 12px;
+	border: none;
+	background: var(--pi-accent);
+	color: #fff;
+	font-size: 14px;
+	font-weight: 500;
+	cursor: pointer;
+}
+button.send:hover,
+#reportBody form button:hover {
+	background: var(--pi-accent-hover);
+}
+button.send.stop {
+	background: var(--pi-error);
+}
+button.send.stop:hover {
+	background: var(--dsw-static-red-500);
+}
+button:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+form.chat-form {
+	flex-wrap: wrap;
+	align-items: center;
+	border-top: none;
+	padding: 8px 10px;
+	margin: 0 auto 20px;
+	width: min(var(--pi-composer-width), calc(100% - 48px));
+	background: var(--pi-bg-bubble);
+	border: 1px solid var(--pi-border);
+	border-radius: 18px;
+	box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+	transition: border-color 0.15s, box-shadow 0.15s;
+}
+form.chat-form:focus-within {
+	border-color: rgba(103, 158, 254, 0.5);
+	box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), 0 0 0 3px rgba(103, 158, 254, 0.12);
+}
+.chat-form .input-row {
+	display: flex;
+	gap: 8px;
+	flex: 1;
+}
+.chat-form input {
+	border: none;
+	background: none;
+	padding: 10px 6px;
+	font-size: 15px;
+}
+.chat-form input:focus {
+	border: none;
+}
+.attach-btn {
+	cursor: pointer;
+	font-size: 17px;
+	padding: 8px 10px;
+	border-radius: 10px;
+	border: none;
+	background: none;
+	color: var(--pi-text-tertiary);
+	user-select: none;
+}
+.attach-btn:hover {
+	color: var(--pi-text);
+	background: var(--pi-bg-hover);
+}
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	width: 100%;
+}
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 6px 4px 10px;
+	border-radius: 999px;
+	background: var(--pi-bg-elevated);
+	border: 1px solid var(--pi-border-weak);
+	font-size: 12px;
+}
+/* 文件名超长时自身截断，保证右侧删除按钮始终可见 */
+.chip .chip-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 200px;
+}
+.chip .chip-x {
+	border: none;
+	background: none;
+	color: var(--pi-text-caption);
+	cursor: pointer;
+	font-size: 14px;
+	line-height: 1;
+	padding: 1px 5px;
+	border-radius: 50%;
+}
+.chip .chip-x:hover {
+	color: var(--pi-error);
+	background: var(--pi-bg-active);
+}
+.chip.error {
+	color: var(--pi-error);
+	border-color: var(--pi-error);
 }
 
 /* ---- 报表中心 ---- */
 #reportBody {
 	flex: 1;
 	overflow-y: auto;
-	padding: 20px;
+	padding: 24px;
 }
 #reportBody form {
 	border: none;
 	padding: 0 0 20px;
+	max-width: var(--pi-content-width);
+	margin: 0 auto;
 }
 #tasks {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	max-width: 860px;
+	max-width: var(--pi-content-width);
+	margin: 0 auto;
 }
 .task {
-	background: var(--panel);
-	border: 1px solid var(--border);
-	border-radius: 12px;
+	background: var(--pi-bg-panel);
+	border: 1px solid var(--pi-border-weak);
+	border-radius: 14px;
 	padding: 14px 16px;
 }
 .task-head {
@@ -814,23 +890,23 @@ form.chat-form {
 .badge {
 	font-size: 11px;
 	padding: 2px 10px;
-	border-radius: 10px;
+	border-radius: 8px;
 }
 .badge.queued {
-	background: rgba(245, 196, 81, 0.14);
-	color: var(--warn);
+	background: rgba(245, 158, 11, 0.14);
+	color: var(--pi-warn);
 }
 .badge.running {
-	background: var(--accent-weak);
-	color: var(--accent);
+	background: var(--pi-accent-weak);
+	color: var(--pi-accent);
 }
 .badge.done {
-	background: rgba(76, 217, 123, 0.14);
-	color: var(--ok);
+	background: rgba(34, 197, 94, 0.14);
+	color: var(--pi-ok-bright);
 }
 .badge.failed {
-	background: rgba(255, 107, 107, 0.14);
-	color: var(--error);
+	background: rgba(242, 90, 90, 0.14);
+	color: var(--pi-error);
 }
 .steps {
 	margin: 10px 0 0;
@@ -838,13 +914,13 @@ form.chat-form {
 	list-style: none;
 }
 .steps li {
-	color: var(--muted);
+	color: var(--pi-text-caption);
 	font-size: 12px;
 	font-family: Consolas, monospace;
 	line-height: 1.9;
 }
 .task .error {
-	color: var(--error);
+	color: var(--pi-error);
 	font-size: 12px;
 	margin-top: 8px;
 }
@@ -853,24 +929,25 @@ form.chat-form {
 #skillsBody {
 	flex: 1;
 	overflow-y: auto;
-	padding: 20px;
+	padding: 24px;
 }
 #skillList {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	max-width: 860px;
+	max-width: var(--pi-content-width);
+	margin: 0 auto;
 }
 .skill-card {
-	background: var(--panel);
-	border: 1px solid var(--border);
-	border-radius: 12px;
+	background: var(--pi-bg-panel);
+	border: 1px solid var(--pi-border-weak);
+	border-radius: 14px;
 	padding: 14px 16px;
-	opacity: 0.65;
+	opacity: 0.6;
 }
 .skill-card.on {
 	opacity: 1;
-	border-color: var(--accent);
+	border-color: rgba(103, 158, 254, 0.4);
 }
 .skill-head {
 	display: flex;
@@ -883,37 +960,37 @@ form.chat-form {
 }
 .toggle {
 	padding: 5px 14px;
-	border-radius: 14px;
-	border: 1px solid var(--border);
+	border-radius: 999px;
+	border: 1px solid var(--pi-border);
 	background: none;
-	color: var(--muted);
+	color: var(--pi-text-tertiary);
 	font-size: 12px;
 	cursor: pointer;
 }
 .toggle.on {
-	background: var(--accent-weak);
-	color: var(--accent);
-	border-color: var(--accent);
+	background: var(--pi-accent-weak);
+	color: var(--pi-accent);
+	border-color: rgba(103, 158, 254, 0.4);
 }
 .scope {
 	font-size: 11px;
 	padding: 2px 8px;
 	border-radius: 8px;
-	color: var(--muted);
-	border: 1px solid var(--border);
+	color: var(--pi-text-caption);
+	border: 1px solid var(--pi-border-weak);
 }
 .scope.project {
-	color: var(--ok);
-	border-color: var(--ok);
+	color: var(--pi-ok-bright);
+	border-color: rgba(78, 209, 126, 0.4);
 }
 .skill-card .desc {
-	color: var(--muted);
+	color: var(--pi-text-secondary);
 	font-size: 13px;
 	line-height: 1.6;
 	margin: 8px 0 4px;
 }
 .skill-card .path {
-	color: var(--muted);
+	color: var(--pi-text-caption);
 	font-size: 11px;
 	margin: 0;
 	white-space: nowrap;
@@ -922,21 +999,22 @@ form.chat-form {
 }
 .skill-locations {
 	margin-top: 26px;
-	max-width: 860px;
-	border-top: 1px solid var(--border);
+	max-width: var(--pi-content-width);
+	margin-inline: auto;
+	border-top: 1px solid var(--pi-border-weak);
 	padding-top: 16px;
-	color: var(--muted);
+	color: var(--pi-text-secondary);
 	font-size: 13px;
 	line-height: 2;
 }
 .skill-locations h3 {
 	font-size: 13px;
-	color: var(--text);
+	color: var(--pi-text);
 	margin: 0 0 6px;
 }
 .skill-locations code {
-	background: var(--panel);
-	border: 1px solid var(--border);
+	background: var(--pi-inline-code-bg);
+	border: 1px solid var(--pi-border-weak);
 	border-radius: 6px;
 	padding: 2px 8px;
 	margin-right: 8px;
@@ -947,17 +1025,18 @@ form.chat-form {
 #settingsBody {
 	flex: 1;
 	overflow-y: auto;
-	padding: 20px;
+	padding: 24px;
 }
 .settings-section {
-	max-width: 860px;
+	max-width: var(--pi-content-width);
+	margin: 0 auto;
 }
 .settings-section h3 {
 	font-size: 14px;
 	margin: 0 0 6px;
 }
 .settings-desc {
-	color: var(--muted);
+	color: var(--pi-text-tertiary);
 	font-size: 12px;
 	line-height: 1.8;
 	margin: 0 0 12px;
@@ -965,10 +1044,10 @@ form.chat-form {
 .settings-section textarea,
 .skill-editor textarea {
 	width: 100%;
-	background: var(--panel);
-	color: var(--text);
-	border: 1px solid var(--border);
-	border-radius: 10px;
+	background: var(--dsw-static-neutral-bluish-900);
+	color: var(--pi-text);
+	border: 1px solid var(--pi-border);
+	border-radius: 12px;
 	padding: 12px;
 	font-size: 13px;
 	font-family: Consolas, monospace;
@@ -978,7 +1057,7 @@ form.chat-form {
 }
 .settings-section textarea:focus,
 .skill-editor textarea:focus {
-	border-color: var(--accent);
+	border-color: var(--pi-accent);
 }
 .settings-actions,
 .skill-editor-actions {
@@ -991,21 +1070,30 @@ form.chat-form {
 .skill-editor-actions button,
 .skills-toolbar button {
 	padding: 9px 18px;
-	border-radius: 8px;
-	border: 1px solid var(--border);
+	border-radius: 10px;
+	border: 1px solid var(--pi-border);
 	background: none;
-	color: var(--text);
+	color: var(--pi-text-secondary);
 	font-size: 13px;
 	cursor: pointer;
 }
+.settings-actions button:hover,
+.skill-editor-actions button:hover,
+.skills-toolbar button:hover {
+	color: var(--pi-text);
+	background: var(--pi-bg-hover);
+}
 button.primary {
-	background: var(--accent) !important;
-	border-color: var(--accent) !important;
+	background: var(--pi-accent) !important;
+	border-color: var(--pi-accent) !important;
 	color: #fff !important;
+}
+button.primary:hover {
+	background: var(--pi-accent-hover) !important;
 }
 .settings-msg {
 	font-size: 13px;
-	color: var(--ok);
+	color: var(--pi-ok-bright);
 }
 .skill-editor {
 	display: flex;
@@ -1013,22 +1101,26 @@ button.primary {
 	gap: 10px;
 	margin-top: 12px;
 	padding-top: 12px;
-	border-top: 1px dashed var(--border);
+	border-top: 1px dashed var(--pi-border-weak);
 }
 .skill-editor input {
 	text-align: left;
 }
 .skills-toolbar {
-	max-width: 860px;
-	margin-bottom: 14px;
+	max-width: var(--pi-content-width);
+	margin: 0 auto 14px;
 }
 .link-btn {
 	background: none;
 	border: none;
-	color: var(--accent);
+	color: var(--pi-accent);
 	font-size: 12px;
 	cursor: pointer;
 	padding: 4px 8px;
+}
+.link-btn:hover {
+	background: var(--pi-accent-weak);
+	border-radius: 6px;
 }
 
 /* ---- Markdown 渲染 ---- */
@@ -1054,7 +1146,7 @@ button.primary {
 }
 .md h1 {
 	font-size: 1.35em;
-	border-bottom: 1px solid var(--border);
+	border-bottom: 1px solid var(--pi-border-weak);
 	padding-bottom: 0.25em;
 }
 .md h2 {
@@ -1081,29 +1173,29 @@ button.primary {
 }
 .md th,
 .md td {
-	border: 1px solid var(--border);
+	border: 1px solid var(--pi-border-weak);
 	padding: 5px 10px;
 	text-align: left;
 	white-space: nowrap;
 }
 .md th {
-	background: rgba(108, 140, 255, 0.08);
+	background: var(--pi-accent-tint);
 	font-weight: 600;
 }
 .md tr:nth-child(2n) td {
 	background: rgba(255, 255, 255, 0.02);
 }
 .md code {
-	background: rgba(108, 140, 255, 0.12);
-	border-radius: 4px;
+	background: var(--pi-inline-code-bg);
+	border-radius: 5px;
 	padding: 1px 5px;
 	font-family: Consolas, monospace;
 	font-size: 0.92em;
 }
 .md pre {
-	background: #0b0d12;
-	border: 1px solid var(--border);
-	border-radius: 8px;
+	background: var(--pi-code-bg);
+	border: 1px solid var(--pi-border-weak);
+	border-radius: 10px;
 	padding: 10px 12px;
 	overflow-x: auto;
 	margin: 0.6em 0;
@@ -1113,24 +1205,24 @@ button.primary {
 	padding: 0;
 }
 .md blockquote {
-	border-left: 3px solid var(--accent);
+	border-left: 3px solid var(--pi-accent);
 	margin: 0.6em 0;
 	padding: 0.2em 0.9em;
-	color: var(--muted);
+	color: var(--pi-text-secondary);
 }
 .md a {
-	color: var(--ok);
+	color: var(--pi-accent);
 	text-decoration: none;
-	border-bottom: 1px dashed var(--ok);
+	border-bottom: 1px dashed var(--pi-accent);
 }
 .md a:hover {
 	border-bottom-style: solid;
 }
 .md hr {
 	border: none;
-	border-top: 1px solid var(--border);
+	border-top: 1px solid var(--pi-border-weak);
 	margin: 0.9em 0;
 }
 .md strong {
-	color: #fff;
+	color: var(--dsw-static-neutral-bluish-50);
 }
