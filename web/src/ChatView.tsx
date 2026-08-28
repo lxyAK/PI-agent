@@ -243,6 +243,53 @@ function QueuedItem({ item }: { item: QueuedChat }) {
 	);
 }
 
+/** 计划面板（复刻 dsh TodoPanel）：12px 卡 + 三态图标行；数据源待后端 todo 事件接入（?demo 可预览占位数据） */
+interface TodoItem {
+	text: string;
+	status: "pending" | "progress" | "done";
+}
+
+function TodoPanel({ todos }: { todos: TodoItem[] }) {
+	const [open, setOpen] = useState(true);
+	if (todos.length === 0) return null;
+	const done = todos.filter((t) => t.status === "done").length;
+	return (
+		<div className="todo-panel">
+			<div className="todo-body">
+				<button type="button" className="todo-header" onClick={() => setOpen(!open)}>
+					<span className="todo-lead">▤</span>
+					<span className="todo-title">计划</span>
+					<span className="todo-progress">
+						{done}/{todos.length} 已完成
+					</span>
+					<span className="todo-chev">{open ? "▾" : "▸"}</span>
+				</button>
+				{open && (
+					<ul className="todo-list">
+						{todos.map((t, i) => (
+							<li key={i} className="todo-item">
+								<span className={"todo-glyph " + t.status}>{t.status === "done" ? "✓" : t.status === "progress" ? "◌" : "○"}</span>
+								<span className="todo-content">{t.text}</span>
+							</li>
+						))}
+					</ul>
+				)}
+			</div>
+		</div>
+	);
+}
+
+/** 会话统计行（复刻 dsh StatsLine）：三级灰小字居中；数据待 usage 事件接入 */
+function StatsLine({ stats }: { stats: { tokens: string; cost: string; context: string } | null }) {
+	if (!stats) return null;
+	return (
+		<div className="stats-line">
+			{stats.tokens} tokens<span className="sep">·</span>累计 {stats.cost}
+			<span className="sep">·</span>上下文 {stats.context}
+		</div>
+	);
+}
+
 function StreamingBubble({ s }: { s: Streaming }) {
 	return (
 		<div className="msg assistant">
@@ -300,6 +347,18 @@ export function ChatView() {
 	const sidRef = useRef("");
 	const now = useNow();
 	const chatRef = useRef<HTMLDivElement>(null);
+	// TODO 计划与用量统计：UI 已就位，数据源待后端（todo 工具/usage 事件）接入；?demo 用占位数据展示
+	const [todos, setTodos] = useState<TodoItem[]>([]);
+	const [stats, setStats] = useState<{ tokens: string; cost: string; context: string } | null>(null);
+	useEffect(() => {
+		if (!new URLSearchParams(location.search).has("demo")) return;
+		setTodos([
+			{ text: "读取 package.json 与 tsconfig.json", status: "done" },
+			{ text: "汇总两个文件的配置要点", status: "progress" },
+			{ text: "输出对比结论", status: "pending" },
+		]);
+		setStats({ tokens: "12.4k", cost: "¥0.018", context: "8%" });
+	}, []);
 	// 智能滚动：贴底（<32px）才跟随，用户上滚即停跟并露出"回到底部"按钮；force 时强制落底
 	const autoFollowRef = useRef(true);
 	const [showJump, setShowJump] = useState(false);
@@ -527,50 +586,58 @@ export function ChatView() {
 		}
 	};
 
+	const empty = messages !== "loading" && messages.length === 0 && !streaming;
 	return (
-		<>
-			<header>
-				<h1>Pi SDK Web Demo</h1>
-				<span>@earendil-works/pi-coding-agent</span>
-				<span id="status" className={connected ? "online" : ""}>
-					{connected ? "● 已连接" : "○ 重连中…"}
-				</span>
-			</header>
-			<div id="chat" ref={chatRef} onScroll={onChatScroll}>
-				{messages === "loading" ? (
-					<div className="hint">加载中…</div>
-				) : (
-					<>
-						{messages.length === 0 && !streaming && (
-							<div className="hint">开始对话吧，报表/数据类请求会自动调用工具</div>
+		<div className={"chat-shell" + (empty ? " empty" : "")}>
+			<span className={"conn-dot" + (connected ? " on" : "")} title={connected ? "已连接" : "重连中…"}>
+				{connected ? "" : "重连中"}
+			</span>
+			{empty ? (
+				<div className="hero">
+					<div className="hero-title">有什么可以帮你？</div>
+					<div className="hero-hint">报表 / 数据 / 文档任务会自动调用工具完成</div>
+					<InputForm busy={busy} onSubmit={submit} onStop={stop} sessionKey={sessionKey} />
+				</div>
+			) : (
+				<>
+					<div id="chat" ref={chatRef} onScroll={onChatScroll}>
+						{messages === "loading" ? (
+							<div className="hint">加载中…</div>
+						) : (
+							<>
+								{messages.map((m, i) => (
+									<MessageBubble key={i} m={m} now={now} />
+								))}
+								{streaming && <StreamingBubble s={streaming} />}
+								{errors.map((e, i) => (
+									<div key={i} className="msg error">
+										⚠ {e}
+									</div>
+								))}
+								<StatsLine stats={stats} />
+							</>
 						)}
-					{messages.map((m, i) => (
-						<MessageBubble key={i} m={m} now={now} />
-					))}
-					{streaming && <StreamingBubble s={streaming} />}
-					{errors.map((e, i) => (
-						<div key={i} className="msg error">
-							⚠ {e}
-						</div>
-					))}
+						{showJump && (
+							<button
+								type="button"
+								className="jump-bottom"
+								onClick={() => {
+									autoFollowRef.current = true;
+									setShowJump(false);
+									scroll(true);
+								}}
+							>
+								↓ 回到底部
+							</button>
+						)}
+					</div>
+					<div className="dock">
+						<TodoPanel todos={todos} />
+						<InputForm busy={busy} onSubmit={submit} onStop={stop} sessionKey={sessionKey} />
+					</div>
 				</>
 			)}
-			{showJump && (
-				<button
-					type="button"
-					className="jump-bottom"
-					onClick={() => {
-						autoFollowRef.current = true;
-						setShowJump(false);
-						scroll(true);
-					}}
-				>
-					↓ 回到底部
-				</button>
-			)}
 		</div>
-		<InputForm busy={busy} onSubmit={submit} onStop={stop} sessionKey={sessionKey} />
-		</>
 	);
 }
 
@@ -581,6 +648,7 @@ function InputForm({ busy, onSubmit, onStop, sessionKey }: { busy: boolean; onSu
 	const [pending, setPending] = useState<UploadedFile[]>([]);
 	const [uploading, setUploading] = useState(false);
 	const [uploadError, setUploadError] = useState("");
+	const taRef = useRef<HTMLTextAreaElement>(null);
 	// 生成中不禁用输入：此时发送默认进入等待队列（可对排队消息 立即/编辑/取消），仅上传中禁用
 	const disabled = uploading;
 
@@ -595,6 +663,13 @@ function InputForm({ busy, onSubmit, onStop, sessionKey }: { busy: boolean; onSu
 		if (!draftKey) return;
 		if (v) localStorage.setItem(draftKey, v);
 		else localStorage.removeItem(draftKey);
+	};
+	// textarea 自适应高度（上限约 6 行）
+	const autoResize = () => {
+		const el = taRef.current;
+		if (!el) return;
+		el.style.height = "auto";
+		el.style.height = Math.min(el.scrollHeight, 160) + "px";
 	};
 
 	const pickFiles = async (list: FileList | null) => {
@@ -624,6 +699,7 @@ function InputForm({ busy, onSubmit, onStop, sessionKey }: { busy: boolean; onSu
 			message = `【用户上传了 ${pending.length} 个附件】\n${lines.join("\n")}\n\n${t}`;
 		}
 		setValue("");
+		if (taRef.current) taRef.current.style.height = "auto";
 		setPending([]);
 		setUploadError("");
 		if (draftKey) localStorage.removeItem(draftKey);
@@ -651,9 +727,31 @@ function InputForm({ busy, onSubmit, onStop, sessionKey }: { busy: boolean; onSu
 					{uploadError && <span className="chip error">⚠ {uploadError}</span>}
 				</div>
 			)}
-			<div className="input-row">
+			<textarea
+				ref={taRef}
+				rows={1}
+				value={value}
+				placeholder={busy ? "回复生成中，现在发送将排队等候…" : "描述你想要构建的内容"}
+				onInput={(e) => {
+					editValue(e.currentTarget.value);
+					autoResize();
+				}}
+				onKeyDown={(e) => {
+					// Enter 发送 / Shift+Enter 换行；中文输入法组词中不触发
+					if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+						e.preventDefault();
+						send();
+					}
+					// Ctrl/Cmd+Enter：插话发送全部排队消息（生成中有排队时才有意义，空队列后端返回 count:0）
+					if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+						e.preventDefault();
+						void api.queuePromoteAll();
+					}
+				}}
+			/>
+			<div className="composer-bar">
 				<label className="attach-btn" title="上传附件（文档/文本/图片，单个 ≤20MB）">
-					{uploading ? "…" : "📎"}
+					{uploading ? "…" : "＋"}
 					<input
 						type="file"
 						multiple
@@ -665,32 +763,24 @@ function InputForm({ busy, onSubmit, onStop, sessionKey }: { busy: boolean; onSu
 						}}
 					/>
 				</label>
-				<input
-					value={value}
-					disabled={uploading}
-					onChange={(e) => editValue(e.target.value)}
-					onKeyDown={(e) => {
-						// Ctrl/Cmd+Enter：插话发送全部排队消息（生成中有排队时才有意义，空队列后端返回 count:0）
-						if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-							e.preventDefault();
-							void api.queuePromoteAll();
-						}
-					}}
-					placeholder={busy ? "回复生成中，现在发送将排队等候…" : "输入消息，Enter 发送…"}
-					autoComplete="off"
-					ref={(el) => {
-						if (!disabled) el?.focus();
-					}}
-				/>
-				{busy ? (
-					<button className="send stop" type="button" title="停止当前回复并清空等待队列" onClick={onStop}>
-						■ 停止
-					</button>
-				) : (
-					<button className="send" type="submit" disabled={disabled}>
-						发送
-					</button>
-				)}
+				<button type="button" className="chip-btn" title="斜杠命令（即将支持）">
+					命令
+				</button>
+				<button type="button" className="chip-btn" title="访问模式（即将支持）">
+					Workspace Write
+				</button>
+				<button type="button" className="chip-btn" title="模型选择（即将支持）">
+					Kimi · 默认
+				</button>
+				<button
+					type="button"
+					className={"send-circle" + (busy ? " stop" : "")}
+					disabled={!busy && !value.trim()}
+					title={busy ? "停止生成" : "发送（Enter）"}
+					onClick={() => (busy ? onStop() : send())}
+				>
+					{busy ? "■" : "↑"}
+				</button>
 			</div>
 		</form>
 	);
