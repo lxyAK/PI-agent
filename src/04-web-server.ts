@@ -39,6 +39,7 @@ import {
 import { erpQuerySalesTool, generateReportTool, OUTPUT_DIR, FILE_EXT_PATTERN, FILE_MIME } from "./report-tools";
 import { fetchWebTool } from "./fetch-web-tool";
 import { makeRenderPptxCodeTool } from "./render-pptx-code-tool";
+import { renderHtmlPdfTool } from "./html-pdf-tool";
 import { makeImageTools } from "./image-tools";
 import { makeBrowserTools, releaseBrowserScope } from "./browser-tools";
 import { saveAttachment } from "./attachments";
@@ -112,6 +113,9 @@ const DEFAULT_CUSTOM_PROMPT = `## 工具使用规范（必须遵守）
   PPT 配图：需要真实图片（文化/旅游/历史/产品等主题）时，先用 search_images 搜 Wikimedia Commons 真实图，
   用 fetch_image 下载（会返回预览，确认画面合适），代码里 addImage({ data: loadImage("文件名") }) 嵌入；
   每份 PPT 配 3-6 张图即可，图下加来源图注。不要用色块冒充"图片"，也不要声称无法配图。
+  PDF 分工：用户要求"和 HTML/网页版一样的 PDF"、"高保真/带样式的 PDF"时，先用 generate_report(format:"html")
+  生成网页版，再把返回的下载地址传给 render_html_pdf 转换（浏览器打印，样式完全一致）；
+  纯文字简单报表才用 generate_report(format:"pdf")。HTML 里注意打印适配（卡片 break-inside:avoid 防跨页截断）。
 - 工具返回的下载地址（/api/files/…）要在回复中原样给出，用户会看到可点击的链接。
 
 ## 信息安全（必须遵守）
@@ -238,6 +242,7 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 			"erp_query_sales",
 			"generate_report",
 			"render_pptx_code",
+			"render_html_pdf",
 			"search_images",
 			"fetch_image",
 			"fetch_web",
@@ -252,6 +257,7 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 			erpQuerySalesTool,
 			generateReportTool,
 			makeRenderPptxCodeTool(imageTools.assetsDir),
+			renderHtmlPdfTool,
 			imageTools.searchImagesTool,
 			imageTools.fetchImageTool,
 			fetchWebTool,
@@ -292,7 +298,7 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 					});
 					// 产物类工具的结果里带 /api/files/ 下载地址：提取为结构化 file 事件，
 					// 前端渲染下载芯片（不再依赖模型在正文贴链接）
-					if (!event.isError && (event.toolName === "generate_report" || event.toolName === "render_pptx_code")) {
+					if (!event.isError && (event.toolName === "generate_report" || event.toolName === "render_pptx_code" || event.toolName === "render_html_pdf")) {
 						const resultText = ((event.result?.content ?? []) as Array<{ type?: string; text?: string }>)
 							.filter((c) => c.type === "text")
 							.map((c) => c.text ?? "")
@@ -521,6 +527,7 @@ function toolSummary(name: string, args: unknown): string {
 	if (!args || typeof args !== "object") return "";
 	const a = args as Record<string, unknown>;
 	if (name === "render_pptx_code") return `PPT 渲染（${String(a.code ?? "").length} 字符）`;
+	if (name === "render_html_pdf") return `HTML 转 PDF（${String(a.fileUrl ?? "").split("/").pop() ?? ""}）`;
 	for (const key of ["path", "file_path", "url", "query", "pattern", "name", "title", "topic", "expression", "command"]) {
 		const v = a[key];
 		if (typeof v === "string" && v.trim()) {
