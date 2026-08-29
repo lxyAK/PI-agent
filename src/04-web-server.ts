@@ -39,6 +39,7 @@ import {
 import { erpQuerySalesTool, generateReportTool, OUTPUT_DIR, FILE_EXT_PATTERN, FILE_MIME } from "./report-tools";
 import { fetchWebTool } from "./fetch-web-tool";
 import { makeRenderPptxCodeTool } from "./render-pptx-code-tool";
+import { makeRenderDocxCodeTool } from "./render-docx-code-tool";
 import { renderHtmlPdfTool } from "./html-pdf-tool";
 import { makeImageTools } from "./image-tools";
 import { makeBrowserTools, releaseBrowserScope } from "./browser-tools";
@@ -113,6 +114,11 @@ const DEFAULT_CUSTOM_PROMPT = `## 工具使用规范（必须遵守）
   PPT 配图：需要真实图片（文化/旅游/历史/产品等主题）时，先用 search_images 搜 Wikimedia Commons 真实图，
   用 fetch_image 下载（会返回预览，确认画面合适），代码里 addImage({ data: loadImage("文件名") }) 嵌入；
   每份 PPT 配 3-6 张图即可，图下加来源图注。不要用色块冒充"图片"，也不要声称无法配图。
+  Word 分工：简单文本报告用 generate_report(format:"docx")；排版要求高的正式文档
+  （公文/医疗报告/带封面、页眉页脚、编号结构的报告）用 render_docx_code 写 docx-js 代码生成，
+  排版规范参考 docx 技能，代码执行报错时修复重试而不是放弃。
+  Word 配图与 PPT 同源：search_images + fetch_image 后，
+  代码里 new ImageRun({ ...loadImage("文件名"), transformation: { width, height } }) 嵌入。
   PDF 分工：用户要求"和 HTML/网页版一样的 PDF"、"高保真/带样式的 PDF"时，先用 generate_report(format:"html")
   生成网页版，再把返回的下载地址传给 render_html_pdf 转换（浏览器打印，样式完全一致）；
   纯文字简单报表才用 generate_report(format:"pdf")。HTML 里注意打印适配（卡片 break-inside:avoid 防跨页截断）。
@@ -139,13 +145,17 @@ const DEFAULT_CUSTOM_PROMPT = `## 工具使用规范（必须遵守）
 let customPromptText =
 	(await readFile(CUSTOM_PROMPT_FILE, "utf8").catch(() => "")) || DEFAULT_CUSTOM_PROMPT;
 
+/** 无条件禁用的技能名（不可经管理页开启）：Anthropic document-skills 为专有许可，
+ * 禁止在产品 agent 中使用（全局目录 ~/.agents/skills 可能装有一份，必须挡住） */
+const BLOCKED_SKILLS = new Set(["document-skills"]);
+
 async function buildLoader() {
 	const loader = new DefaultResourceLoader({
 		cwd: process.cwd(),
 		agentDir: getAgentDir(),
 		systemPromptOverride: (base: string) => (customPromptText.trim() ? `${base}\n\n${customPromptText}` : base),
 		skillsOverride: (cur) => ({
-			skills: cur.skills.filter((s) => !disabledSkills.has(s.name)),
+			skills: cur.skills.filter((s) => !BLOCKED_SKILLS.has(s.name) && !disabledSkills.has(s.name)),
 			diagnostics: cur.diagnostics,
 		}),
 	});
@@ -242,6 +252,7 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 			"erp_query_sales",
 			"generate_report",
 			"render_pptx_code",
+			"render_docx_code",
 			"render_html_pdf",
 			"search_images",
 			"fetch_image",
@@ -257,6 +268,7 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 			erpQuerySalesTool,
 			generateReportTool,
 			makeRenderPptxCodeTool(imageTools.assetsDir),
+			makeRenderDocxCodeTool(imageTools.assetsDir),
 			renderHtmlPdfTool,
 			imageTools.searchImagesTool,
 			imageTools.fetchImageTool,
@@ -298,7 +310,7 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 					});
 					// 产物类工具的结果里带 /api/files/ 下载地址：提取为结构化 file 事件，
 					// 前端渲染下载芯片（不再依赖模型在正文贴链接）
-					if (!event.isError && (event.toolName === "generate_report" || event.toolName === "render_pptx_code" || event.toolName === "render_html_pdf")) {
+					if (!event.isError && (event.toolName === "generate_report" || event.toolName === "render_pptx_code" || event.toolName === "render_docx_code" || event.toolName === "render_html_pdf")) {
 						const resultText = ((event.result?.content ?? []) as Array<{ type?: string; text?: string }>)
 							.filter((c) => c.type === "text")
 							.map((c) => c.text ?? "")
@@ -527,6 +539,7 @@ function toolSummary(name: string, args: unknown): string {
 	if (!args || typeof args !== "object") return "";
 	const a = args as Record<string, unknown>;
 	if (name === "render_pptx_code") return `PPT 渲染（${String(a.code ?? "").length} 字符）`;
+	if (name === "render_docx_code") return `Word 渲染（${String(a.code ?? "").length} 字符）`;
 	if (name === "render_html_pdf") return `HTML 转 PDF（${String(a.fileUrl ?? "").split("/").pop() ?? ""}）`;
 	for (const key of ["path", "file_path", "url", "query", "pattern", "name", "title", "topic", "expression", "command"]) {
 		const v = a[key];
@@ -691,7 +704,7 @@ const server = createServer(async (req, res) => {
 	if (req.method === "GET" && url === "/api/skills") {
 		await refreshSkills(); // 每次查询都重新扫描，新放的 SKILL.md 无需重启即可出现
 		return json(200, {
-			skills: allSkills.map((s) => ({ ...s, enabled: !disabledSkills.has(s.name) })),
+			skills: allSkills.map((s) => ({ ...s, enabled: !BLOCKED_SKILLS.has(s.name) && !disabledSkills.has(s.name) })),
 			locations: {
 				project: [".pi/skills/", ".agents/skills/"],
 				global: ["~/.pi/agent/skills/", "~/.agents/skills/"],
@@ -783,6 +796,7 @@ const server = createServer(async (req, res) => {
 			({ name, enabled } = JSON.parse(body));
 		} catch {}
 		if (!name || !allSkills.some((s) => s.name === name)) return json(400, { error: "技能不存在" });
+		if (BLOCKED_SKILLS.has(name)) return json(403, { error: `技能 ${name} 因许可证限制禁止在产品中使用` });
 
 		if (enabled) disabledSkills.delete(name);
 		else disabledSkills.add(name);
