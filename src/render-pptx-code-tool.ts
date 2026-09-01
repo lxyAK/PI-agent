@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { readdirSync } from "node:fs";
 import { Type } from "typebox";
 import { defineTool } from "@earendil-works/pi-coding-agent";
-import { OUTPUT_DIR } from "./report-tools";
+import { OUTPUT_DIR, safeFileId } from "./report-tools";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const RUNNER = join(__dirname, "pptx-runner.cjs");
@@ -168,8 +168,8 @@ export function makeRenderPptxCodeTool(assetsDir?: string) {
 		}),
 		execute: async (_id, { taskId, code }) => {
 			try {
-				const { base64, slides } = await runSandbox(code, assetsDir);
-				const filename = `${taskId}-${Date.now().toString(36)}.pptx`;
+			const { base64, slides } = await runSandbox(code, assetsDir);
+			const filename = `${safeFileId(taskId)}-${Date.now().toString(36)}.pptx`;
 				const pptxFile = join(OUTPUT_DIR, filename);
 				await writeFile(pptxFile, Buffer.from(base64, "base64"));
 

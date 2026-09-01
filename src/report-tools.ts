@@ -218,6 +218,19 @@ const RENDERERS: Record<string, (p: GenerateParams, f: string) => Promise<void>>
 	txt: (p, f) => renderTextLike(p, f, "txt"),
 };
 
+/** 产物任务标识（参与文件名拼接）的安全校验：只允许中英文/数字/下划线/连字符/点。
+ * 阻止 `/`、`\`、空串等把产物写出 outputs 目录（如 taskId="../x" 的穿越）。
+ * 所有以 taskId 命名产物的工具在拼接文件名前必须经过本函数。 */
+export function safeFileId(taskId: unknown): string {
+	const id = String(taskId ?? "").trim();
+	if (!id || !/^[\w\u4e00-\u9fff.-]+$/.test(id)) {
+		throw new Error(
+			`taskId 非法：${String(taskId).slice(0, 40)}（只允许中英文、数字、下划线、连字符、点；不能含路径分隔符或为空）`,
+		);
+	}
+	return id;
+}
+
 const REPORT_FORMATS = ["xlsx", "pptx", "docx", "pdf", "html", "md", "txt"] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 /** 产物文件扩展名集合（下载路由/链接匹配用） */
@@ -264,7 +277,7 @@ export const generateReportTool = defineTool({
 	}),
 	execute: async (_id, params: GenerateParams) => {
 		const p: GenerateParams = { sheets: [], insights: [], ...params };
-		const filename = `${p.taskId}-${Date.now().toString(36)}.${p.format}`;
+		const filename = `${safeFileId(p.taskId)}-${Date.now().toString(36)}.${p.format}`;
 		const file = join(OUTPUT_DIR, filename);
 		await RENDERERS[p.format](p, file);
 		return {

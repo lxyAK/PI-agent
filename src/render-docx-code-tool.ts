@@ -15,7 +15,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
 import { defineTool } from "@earendil-works/pi-coding-agent";
-import { OUTPUT_DIR } from "./report-tools";
+import { OUTPUT_DIR, safeFileId } from "./report-tools";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const RUNNER = join(__dirname, "docx-runner.cjs");
@@ -97,8 +97,8 @@ export function makeRenderDocxCodeTool(assetsDir?: string) {
 		}),
 		execute: async (_id, { taskId, code }) => {
 			try {
-				const { base64 } = await runSandbox(code, assetsDir);
-				const filename = `${taskId}-${Date.now().toString(36)}.docx`;
+			const { base64 } = await runSandbox(code, assetsDir);
+			const filename = `${safeFileId(taskId)}-${Date.now().toString(36)}.docx`;
 				await writeFile(join(OUTPUT_DIR, filename), Buffer.from(base64, "base64"));
 				return textResult(
 					`Word 文档已生成，下载地址：/api/files/${filename}\n` +

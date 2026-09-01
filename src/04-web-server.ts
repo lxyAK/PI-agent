@@ -40,7 +40,7 @@ import { erpQuerySalesTool, generateReportTool, OUTPUT_DIR, FILE_EXT_PATTERN, FI
 import { fetchWebTool } from "./fetch-web-tool";
 import { makeRenderPptxCodeTool } from "./render-pptx-code-tool";
 import { makeRenderDocxCodeTool } from "./render-docx-code-tool";
-import { renderHtmlPdfTool } from "./html-pdf-tool";
+import { makeRenderHtmlPdfTool } from "./html-pdf-tool";
 import { makeImageTools } from "./image-tools";
 import { makeFileTools } from "./file-tools";
 import { makeBrowserTools, releaseBrowserScope } from "./browser-tools";
@@ -97,9 +97,9 @@ async function saveSkillState() {
 const CUSTOM_PROMPT_FILE = join(__dirname, "../.pi-custom-prompt.md");
 const DEFAULT_CUSTOM_PROMPT = `## 工具使用规范（必须遵守）
 - 你没有 bash/powershell 等命令执行工具，这是刻意的安全设计。你有受限的 write/edit 文件工具：
-  只允许写自己的 workspace 工作区、自己的 uploads 附件目录、outputs 产物目录（相对项目根），
-  服务器代码与配置不可写；越界会报错，改写到允许目录即可。适合草稿、素材整理、
-  手写 HTML（放 outputs/ 后可调 render_html_pdf 转成与网页一致的 PDF）；正式交付的报表/文档仍用生成类工具。
+  只允许写自己的 workspace 工作区和自己的 uploads 附件目录（相对项目根），越界会报错，改写到允许目录即可。
+  适合草稿、素材整理、手写 HTML（写进 workspace 后调 render_html_pdf 直接转 PDF，fileUrl 传 workspace 相对路径）；
+  正式交付的报表/文档用生成类工具（产物落 outputs 供下载，不要直接写 outputs）。
   读取工作区内的项目文件不受限；你拥有专用的业务工具。
 - 用户消息带【用户上传了附件】时：每个附件都给出可读文本路径（uploads/…），必须先用 read 工具
   完整阅读附件内容再处理请求，不要臆测附件内容；图片类附件没有文本副本，直接说明暂无法读图。
@@ -280,7 +280,7 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 			fileTools.editTool,
 			makeRenderPptxCodeTool(imageTools.assetsDir),
 			makeRenderDocxCodeTool(imageTools.assetsDir),
-			renderHtmlPdfTool,
+			makeRenderHtmlPdfTool(email),
 			imageTools.searchImagesTool,
 			imageTools.fetchImageTool,
 			fetchWebTool,

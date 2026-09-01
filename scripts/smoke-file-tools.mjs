@@ -42,10 +42,6 @@ await mkdir(join(ROOT, "uploads", email), { recursive: true });
 	check("write 内容落盘可读回", r.ok && (await readFile(join(ROOT, "workspace/dev@local/smoke/a.md"), "utf8")).includes("第一行内容"));
 }
 {
-	const r = await tryWrite("outputs/smoke-fence.html", "<p>x</p>");
-	check("write 允许：outputs 产物目录", r.ok, r.text);
-}
-{
 	const r = await tryWrite("uploads/dev@local/smoke.txt", "x");
 	check("write 允许：自己的 uploads 附件目录", r.ok, r.text);
 }
@@ -59,6 +55,8 @@ const denies = [
 	[".env（密钥）", ".env"],
 	["src/ 服务器代码", "src/04-web-server.ts"],
 	["其他用户目录", "uploads/other@local/x.txt"],
+	["他人工作区", "workspace/other@local/x.txt"],
+	["outputs 产物目录（跨用户覆盖面，仅生成类工具可写）", "outputs/agent-write.html"],
 	["项目根外 ../", "../outside.txt"],
 	["系统路径绝对路径", "C:/Windows/evil.txt"],
 	["会话目录", ".pi-sessions/dev@local/x.json"],
@@ -93,7 +91,6 @@ for (const [name, p] of denies) {
 
 // 清理
 await rm(join(ROOT, "workspace/dev@local/smoke"), { recursive: true, force: true });
-await rm(join(ROOT, "outputs/smoke-fence.html"), { force: true });
 await rm(join(ROOT, "uploads/dev@local/smoke.txt"), { force: true });
 console.log(failed === 0 ? "\n全部通过" : `\n${failed} 项失败`);
 process.exit(failed === 0 ? 0 : 1);
