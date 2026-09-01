@@ -299,19 +299,21 @@ aside.sb-rail {
 .sb-sess-more {
 	flex: none;
 	display: none;
+	align-items: center;
+	justify-content: center;
 	border: none;
 	background: none;
-	font: inherit;
-	font-size: 13px;
-	line-height: 1;
 	color: var(--pi-text-caption);
-	padding: 2px 4px;
+	padding: 3px;
 	border-radius: 6px;
 	cursor: pointer;
 }
+.sb-sess-more svg {
+	display: block;
+}
 .sb-sess:hover .sb-sess-more,
 .sb-sess-more:focus-visible {
-	display: block;
+	display: flex;
 }
 .sb-sess-more:hover {
 	background: var(--pi-bg-item-hover);
@@ -319,8 +321,13 @@ aside.sb-rail {
 }
 .pin-mark {
 	flex: none;
-	font-size: 10px;
+	display: inline-flex;
+	align-items: center;
 	margin-right: 2px;
+	color: var(--pi-text-caption);
+}
+.pin-mark svg {
+	display: block;
 }
 .rename-input {
 	width: 100%;
@@ -353,7 +360,7 @@ aside.sb-rail {
 .sess-menu-item {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 9px;
 	border: none;
 	background: none;
 	font: inherit;
@@ -364,10 +371,19 @@ aside.sb-rail {
 	border-radius: 8px;
 	cursor: pointer;
 }
+.sess-menu-item svg {
+	flex: none;
+	display: block;
+	color: var(--pi-text-secondary);
+}
 .sess-menu-item:hover {
 	background: var(--pi-bg-item-hover);
 }
-.sess-menu-item.danger {
+.sess-menu-item:hover svg {
+	color: var(--pi-text);
+}
+.sess-menu-item.danger,
+.sess-menu-item.danger svg {
 	color: var(--pi-error);
 }
 .sb-user {
