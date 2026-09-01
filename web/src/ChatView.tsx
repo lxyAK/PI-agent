@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { api, type ChatMessage, type ContextUsageInfo, type QueuedChat, type UploadedFile } from "./api";
+import { api, type ChatMessage, type ContextUsageInfo, type QueuedChat, type TodoItem, type UploadedFile } from "./api";
 import { ModelSelect } from "./ModelSelect";
 
 /** Markdown 渲染：/api/files 产物路径转成下载链接后交给 react-markdown（GFM 表格/删除线等） */
@@ -244,16 +244,11 @@ function QueuedItem({ item }: { item: QueuedChat }) {
 	);
 }
 
-/** 计划面板（复刻 dsh TodoPanel）：12px 卡 + 三态图标行；数据源待后端 todo 事件接入（?demo 可预览占位数据） */
-interface TodoItem {
-	text: string;
-	status: "pending" | "progress" | "done";
-}
-
+/** 计划面板（复刻 dsh TodoPanel）：12px 卡 + 三态图标行；数据=todo_write 快照（SSE todo 事件/打开会话回带） */
 function TodoPanel({ todos }: { todos: TodoItem[] }) {
 	const [open, setOpen] = useState(true);
 	if (todos.length === 0) return null;
-	const done = todos.filter((t) => t.status === "done").length;
+	const done = todos.filter((t) => t.status === "completed").length;
 	return (
 		<div className="todo-panel">
 			<div className="todo-body">
@@ -269,8 +264,8 @@ function TodoPanel({ todos }: { todos: TodoItem[] }) {
 					<ul className="todo-list">
 						{todos.map((t, i) => (
 							<li key={i} className="todo-item">
-								<span className={"todo-glyph " + t.status}>{t.status === "done" ? "✓" : t.status === "progress" ? "◌" : "○"}</span>
-								<span className="todo-content">{t.text}</span>
+								<span className={"todo-glyph " + t.status}>{t.status === "completed" ? "✓" : t.status === "in_progress" ? "◌" : "○"}</span>
+								<span className="todo-content">{t.content}</span>
 							</li>
 						))}
 					</ul>
@@ -428,7 +423,7 @@ export function ChatView() {
 	const sidRef = useRef("");
 	const now = useNow();
 	const chatRef = useRef<HTMLDivElement>(null);
-	// TODO 计划与用量统计：UI 已就位，数据源待后端（todo 工具/usage 事件）接入；?demo 用占位数据展示
+	// TODO 计划面板：数据=todo_write 快照（SSE todo 事件实时替换/打开会话回带，新回合 agent_start 清空——dsh 投影语义）；?demo 用占位数据预览
 	const [todos, setTodos] = useState<TodoItem[]>([]);
 	const [stats, setStats] = useState<{ tokens: string; cost: string; context: string } | null>(null);
 	// 上下文占用（输入栏圆环）：初始加载/切换会话/回合结束三处更新
@@ -436,9 +431,9 @@ export function ChatView() {
 	useEffect(() => {
 		if (!new URLSearchParams(location.search).has("demo")) return;
 		setTodos([
-			{ text: "读取 package.json 与 tsconfig.json", status: "done" },
-			{ text: "汇总两个文件的配置要点", status: "progress" },
-			{ text: "输出对比结论", status: "pending" },
+			{ content: "读取 package.json 与 tsconfig.json", status: "completed" },
+			{ content: "汇总两个文件的配置要点", status: "in_progress" },
+			{ content: "输出对比结论", status: "pending" },
 		]);
 		setStats({ tokens: "12.4k", cost: "¥0.018", context: "8%" });
 	}, []);
@@ -463,6 +458,7 @@ export function ChatView() {
 		api.messages().then((d) => {
 			setMessages(d.messages);
 			setUsage(d.usage);
+			setTodos(d.todos ?? []);
 		});
 		api.sessions()
 			.then((d) => {
@@ -477,10 +473,11 @@ export function ChatView() {
 		const h = (e: Event) => {
 			setErrors([]);
 			const detail = (e as CustomEvent).detail as
-				| { messages?: ChatMessage[]; running?: boolean; sid?: string; usage?: ContextUsageInfo }
+				| { messages?: ChatMessage[]; running?: boolean; sid?: string; usage?: ContextUsageInfo; todos?: TodoItem[] | null }
 				| undefined;
 			setMessages(detail?.messages ?? []);
 			setUsage(detail?.usage);
+			setTodos(detail?.todos ?? []);
 			// 丢弃旧会话的流式残留，重置忙碌态；新会话若后台仍在生成则显示占位气泡
 			streamingRef.current = null;
 			setStreaming(null);
@@ -538,7 +535,14 @@ export function ChatView() {
 					};
 					setStreaming(streamingRef.current);
 					setBusy(true);
+					// 新回合开始清空上一回合的计划清单（dsh 投影语义：turn/start → null）
+					setTodos([]);
 					break;
+				case "todo": {
+					// todo_write 快照实时替换（replace-all，带 sid 路由到活跃会话）
+					setTodos(Array.isArray(ev.todos) ? (ev.todos as TodoItem[]) : []);
+					break;
+				}
 				case "thinking_delta": {
 					const cur = ensure();
 					streamingRef.current = { ...cur, thinking: cur.thinking + ev.delta };

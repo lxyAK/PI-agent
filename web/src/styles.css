@@ -653,13 +653,13 @@ aside.sb-rail {
 	place-items: center;
 	font-size: 12px;
 }
-.todo-glyph.done {
+.todo-glyph.completed {
 	color: var(--pi-ok-bright);
 }
 .todo-glyph.pending {
 	color: var(--pi-text-caption);
 }
-.todo-glyph.progress {
+.todo-glyph.in_progress {
 	color: var(--pi-accent);
 	animation: todo-spin 1s linear infinite;
 }

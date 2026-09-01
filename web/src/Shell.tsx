@@ -247,7 +247,7 @@ function SessionSidebar({ searchRef }: { searchRef: React.RefObject<HTMLInputEle
 			const d = await api.openSession(path);
 			window.dispatchEvent(
 				new CustomEvent("session-opened", {
-					detail: { messages: d.messages, running: !!d.running, sid: path, usage: d.usage },
+					detail: { messages: d.messages, running: !!d.running, sid: path, usage: d.usage, todos: d.todos ?? [] },
 				}),
 			);
 			refresh();

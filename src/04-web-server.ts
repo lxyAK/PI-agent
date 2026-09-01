@@ -79,6 +79,7 @@ import {
 	clientsByUser,
 	messageHistory,
 	usageOf,
+	todoOfSession,
 	rebuildAllSessions,
 } from "./server/sessions";
 import busboy from "busboy";
@@ -395,6 +396,7 @@ async function handle(
 				messages: messageHistory(entry.session),
 				running: entry.session.isStreaming,
 				usage: usageOf(entry.session),
+				todos: todoOfSession(entry.session),
 			});
 		} catch (err) {
 			return json(400, { error: `打开会话失败: ${err instanceof Error ? err.message : String(err)}` });
@@ -497,7 +499,7 @@ async function handle(
 
 	if (req.method === "GET" && url === "/api/messages") {
 		const entry = await ensureUserSession(user!.email);
-		return json(200, { messages: messageHistory(entry.session), usage: usageOf(entry.session) });
+		return json(200, { messages: messageHistory(entry.session), usage: usageOf(entry.session), todos: todoOfSession(entry.session) });
 	}
 
 	if (req.method === "GET" && url === "/api/events") {

@@ -46,6 +46,12 @@ export interface ContextUsageInfo {
 	percent: number;
 }
 
+/** 计划面板条目（dsh TodoItem 同构：todo_write 工具的 replace-all 快照） */
+export interface TodoItem {
+	content: string;
+	status: "pending" | "in_progress" | "completed";
+}
+
 export interface SkillItem {
 	name: string;
 	description: string;
@@ -92,11 +98,11 @@ export const api = {
 	sessions: () => json<{ current: string | null; running: string[]; sessions: SessionItem[] }>("/api/sessions"),
 	newSession: () => json<{ ok: boolean; sessionFile?: string }>("/api/sessions/new", post()),
 	openSession: (path: string) =>
-		json<{ ok: boolean; messages: ChatMessage[]; running?: boolean; usage?: ContextUsageInfo }>("/api/sessions/open", post({ path })),
+		json<{ ok: boolean; messages: ChatMessage[]; running?: boolean; usage?: ContextUsageInfo; todos?: TodoItem[] | null }>("/api/sessions/open", post({ path })),
 	renameSession: (path: string, name: string) => json<{ ok: boolean; name: string }>("/api/sessions/rename", post({ path, name })),
 	pinSession: (path: string, pinned: boolean) => json<{ ok: boolean }>("/api/sessions/pin", post({ path, pinned })),
 	deleteSession: (path: string) => json<{ ok: boolean }>("/api/sessions/delete", post({ path })),
-	messages: () => json<{ messages: ChatMessage[]; usage?: ContextUsageInfo }>("/api/messages"),
+	messages: () => json<{ messages: ChatMessage[]; usage?: ContextUsageInfo; todos?: TodoItem[] | null }>("/api/messages"),
 	model: () => json<ModelState>("/api/model"),
 	setModel: (patch: { model?: string; thinkingLevel?: string }) => json<ModelState>("/api/model", post(patch)),
 	chat: (message: string) => json<{ ok: boolean; queued?: boolean; id?: string }>("/api/chat", post({ message })),

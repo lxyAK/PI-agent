@@ -24,6 +24,7 @@ import { makeRenderHtmlPdfTool } from "../html-pdf-tool";
 import { makeImageTools } from "../image-tools";
 import { makeFileTools } from "../file-tools";
 import { makeBrowserTools, releaseBrowserScope } from "../browser-tools";
+import { makeTodoWriteTool, todoOf as foldTodos, type TodoItem } from "../todo-tools";
 import { systemStatusTool, toolSummary, resultPreview } from "./helpers";
 import { buildLoader } from "./skills";
 
@@ -114,6 +115,8 @@ export async function createSessionEntry(email: string, manager: SessionManager)
 	const fileTools = makeFileTools(email);
 	const sessionFile = sessionFileOf(manager);
 	const key = sessionKeyOf(email, sessionFile);
+	// todo_write 的转录写入需要会话引用，创建后立即 attach（见 todo-tools）
+	const todo = makeTodoWriteTool(email, sessionFile, broadcastTo);
 	const { session } = await createAgentSession({
 		tools: [
 			"read",
@@ -132,6 +135,7 @@ export async function createSessionEntry(email: string, manager: SessionManager)
 			"search_images",
 			"fetch_image",
 			"fetch_web",
+			"todo_write",
 			"browser_navigate",
 			"browser_snapshot",
 			"browser_console",
@@ -155,12 +159,14 @@ export async function createSessionEntry(email: string, manager: SessionManager)
 			imageTools.searchImagesTool,
 			imageTools.fetchImageTool,
 			fetchWebTool,
+			todo.tool,
 			...makeBrowserTools(email, sessionFile),
 		] as unknown as ToolDefinition[],
 	resourceLoader: loader,
 	sessionManager: manager,
 	modelRuntime,
 });
+	todo.attach(session);
 	const unsubscribe = session.subscribe((event) => {
 		const sid = sessionFile;
 		switch (event.type) {
@@ -354,6 +360,11 @@ export function messageHistory(session: AgentSession) {
 }
 
 // ---- 上下文占用（输入栏圆环数据源）----
+
+/** 当前 todo 状态（从会话条目折叠，dsh 投影语义：新回合后为 null）——/api/messages、open 回带 */
+export function todoOfSession(session: AgentSession): TodoItem[] | null {
+	return foldTodos(session.sessionManager.getEntries());
+}
 
 /** SDK getContextUsage 转前端结构；tokens 在压缩后短暂为 null，此时不带回（前端圆环隐藏） */
 export function usageOf(session: AgentSession) {
