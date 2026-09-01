@@ -42,6 +42,7 @@ import { makeRenderPptxCodeTool } from "./render-pptx-code-tool";
 import { makeRenderDocxCodeTool } from "./render-docx-code-tool";
 import { renderHtmlPdfTool } from "./html-pdf-tool";
 import { makeImageTools } from "./image-tools";
+import { makeFileTools } from "./file-tools";
 import { makeBrowserTools, releaseBrowserScope } from "./browser-tools";
 import { saveAttachment } from "./attachments";
 import busboy from "busboy";
@@ -95,7 +96,11 @@ async function saveSkillState() {
 // 自定义系统提示词段：落盘 .pi-custom-prompt.md，管理页可在线编辑，保存后热重建会话生效
 const CUSTOM_PROMPT_FILE = join(__dirname, "../.pi-custom-prompt.md");
 const DEFAULT_CUSTOM_PROMPT = `## 工具使用规范（必须遵守）
-- 你没有 write/bash/edit 等通用工具，这是刻意的安全设计；只能读取工作区内的项目文件。你拥有专用的业务工具。
+- 你没有 bash/powershell 等命令执行工具，这是刻意的安全设计。你有受限的 write/edit 文件工具：
+  只允许写自己的 workspace 工作区、自己的 uploads 附件目录、outputs 产物目录（相对项目根），
+  服务器代码与配置不可写；越界会报错，改写到允许目录即可。适合草稿、素材整理、
+  手写 HTML（放 outputs/ 后可调 render_html_pdf 转成与网页一致的 PDF）；正式交付的报表/文档仍用生成类工具。
+  读取工作区内的项目文件不受限；你拥有专用的业务工具。
 - 用户消息带【用户上传了附件】时：每个附件都给出可读文本路径（uploads/…），必须先用 read 工具
   完整阅读附件内容再处理请求，不要臆测附件内容；图片类附件没有文本副本，直接说明暂无法读图。
 - 需要销售数据时：调用 erp_query_sales 查询，不要用 read/find 翻文件系统找数据。
@@ -240,6 +245,7 @@ function pruneIdleSessions(email: string) {
 async function createSessionEntry(email: string, manager: SessionManager): Promise<UserSession> {
 	const loader = await buildLoader();
 	const imageTools = makeImageTools(email);
+	const fileTools = makeFileTools(email);
 	const sessionFile = manager.sessionFile ?? "";
 	const key = sessionKeyOf(email, sessionFile);
 	const { session } = await createAgentSession({
@@ -248,6 +254,9 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 			"grep",
 			"find",
 			"ls",
+			// write/edit 由 customTools 提供围栏版（同名覆盖内置）；不列入则会话里根本不出现
+			"write",
+			"edit",
 			"system_status",
 			"erp_query_sales",
 			"generate_report",
@@ -267,6 +276,8 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 			systemStatusTool,
 			erpQuerySalesTool,
 			generateReportTool,
+			fileTools.writeTool,
+			fileTools.editTool,
 			makeRenderPptxCodeTool(imageTools.assetsDir),
 			makeRenderDocxCodeTool(imageTools.assetsDir),
 			renderHtmlPdfTool,

@@ -7,6 +7,7 @@ outputs/
 
 # 用户上传与运行时状态
 uploads/
+workspace/
 .pi-skill-state.json
 .pi-custom-prompt.md
 web/dist/
