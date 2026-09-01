@@ -100,7 +100,8 @@ const DEFAULT_CUSTOM_PROMPT = `## 工具使用规范（必须遵守）
   只允许写自己的 workspace 工作区和自己的 uploads 附件目录（相对项目根），越界会报错，改写到允许目录即可。
   适合草稿、素材整理、手写 HTML（写进 workspace 后调 render_html_pdf 直接转 PDF，fileUrl 传 workspace 相对路径）；
   正式交付的报表/文档用生成类工具（产物落 outputs 供下载，不要直接写 outputs）。
-  读取工作区内的项目文件不受限；你拥有专用的业务工具。
+  可读取项目工作区内的文件（项目代码/技能/自己的上传与工作区/产物）；服务器密钥（.env）、
+  账号库、会话记录与其他用户的目录受机制保护不可读；项目之外的路径不可访问。你拥有专用的业务工具。
 - 用户消息带【用户上传了附件】时：每个附件都给出可读文本路径（uploads/…），必须先用 read 工具
   完整阅读附件内容再处理请求，不要臆测附件内容；图片类附件没有文本副本，直接说明暂无法读图。
 - 需要销售数据时：调用 erp_query_sales 查询，不要用 read/find 翻文件系统找数据。
@@ -278,6 +279,10 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 			generateReportTool,
 			fileTools.writeTool,
 			fileTools.editTool,
+			fileTools.readTool,
+			fileTools.grepTool,
+			fileTools.findTool,
+			fileTools.lsTool,
 			makeRenderPptxCodeTool(imageTools.assetsDir),
 			makeRenderDocxCodeTool(imageTools.assetsDir),
 			makeRenderHtmlPdfTool(email),
@@ -701,7 +706,8 @@ const server = createServer(async (req, res) => {
 		url.startsWith("/api/model") ||
 		url.startsWith("/api/uploads") ||
 		url.startsWith("/api/queue") ||
-		url === "/api/events";
+		url === "/api/events" ||
+		url.startsWith("/api/files"); // 产物含用户业务数据（报表/报告），登录后方可下载
 	if (needsAuth && !user) return json(401, { error: "未登录" });
 
 	// ---- 后台管理接口（技能/设置）仅限管理员：前端隐藏入口，这里做真正的权限拦截 ----
