@@ -292,6 +292,84 @@ aside.sb-rail {
 	font-size: 12px;
 	color: var(--pi-text-caption);
 }
+/* 会话行「···」操作钮：hover/菜单打开时可见（对齐 ChatGPT 侧栏惯例） */
+.sb-sess {
+	position: relative;
+}
+.sb-sess-more {
+	flex: none;
+	display: none;
+	border: none;
+	background: none;
+	font: inherit;
+	font-size: 13px;
+	line-height: 1;
+	color: var(--pi-text-caption);
+	padding: 2px 4px;
+	border-radius: 6px;
+	cursor: pointer;
+}
+.sb-sess:hover .sb-sess-more,
+.sb-sess-more:focus-visible {
+	display: block;
+}
+.sb-sess-more:hover {
+	background: var(--pi-bg-item-hover);
+	color: var(--pi-text);
+}
+.pin-mark {
+	flex: none;
+	font-size: 10px;
+	margin-right: 2px;
+}
+.rename-input {
+	width: 100%;
+	font: inherit;
+	font-size: 13px;
+	color: var(--pi-text);
+	background: var(--pi-bg-elevated);
+	border: 1px solid var(--pi-border);
+	border-radius: 6px;
+	padding: 1px 6px;
+	outline: none;
+}
+.rename-input:focus {
+	border-color: var(--pi-accent, var(--pi-text-caption));
+}
+/* 会话操作浮层（fixed：sb-tree 滚动容器会裁剪 absolute 后代；样式对齐 theme-pop） */
+.sess-menu {
+	position: fixed;
+	min-width: 140px;
+	background: var(--pi-bg-elevated);
+	border: 1px solid var(--pi-border);
+	border-radius: 14px;
+	box-shadow: var(--pi-shadow-pop);
+	padding: 6px;
+	z-index: 60;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.sess-menu-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	border: none;
+	background: none;
+	font: inherit;
+	font-size: 13px;
+	color: var(--pi-text);
+	text-align: left;
+	padding: 8px 10px;
+	border-radius: 8px;
+	cursor: pointer;
+}
+.sess-menu-item:hover {
+	background: var(--pi-bg-item-hover);
+}
+.sess-menu-item.danger {
+	color: var(--pi-error);
+}
 .sb-user {
 	display: flex;
 	align-items: center;

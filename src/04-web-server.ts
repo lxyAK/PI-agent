@@ -26,9 +26,9 @@
  * 业务逻辑在 src/server/：sessions（会话/队列/SSE）、skills（技能/提示词）、auth（认证/账号）、helpers（通用件）
  * 运行：npm run web（后端 API :3000）；前端在 web/ 目录：npm run dev（:5173，/api 代理到本服务）
  */
-import { createServer, type ServerResponse } from "node:http";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { createServer, type ServerResponse, type IncomingMessage } from "node:http";
+import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
+import { join, basename } from "node:path";
 import { randomBytes, randomUUID, scryptSync } from "node:crypto";
 import { fetch as undiciFetch } from "undici";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -64,6 +64,10 @@ import {
 	activeKeyByUser,
 	sessionKeyOf,
 	userSessionDir,
+	resolveUserSessionPath,
+	disposeEntry,
+	readSessionMeta,
+	writeSessionMeta,
 	createSessionEntry,
 	getOrCreateEntry,
 	rebuildEntry,
@@ -93,6 +97,22 @@ const server = createServer(async (req, res) => {
 		res.writeHead(code, { "content-type": "application/json; charset=utf-8", ...headers });
 		res.end(JSON.stringify(data));
 	};
+	try {
+		await handle(req, res, url, json);
+	} catch (err) {
+		// 兜底：任何路由漏网的异常只作废当前请求，不炸多用户共享的进程
+		console.error("请求处理异常:", err);
+		if (!res.headersSent) json(500, { error: `服务器内部错误: ${err instanceof Error ? err.message : String(err)}` });
+		else res.end();
+	}
+});
+
+async function handle(
+	req: IncomingMessage,
+	res: ServerResponse,
+	url: string,
+	json: (code: number, data: unknown, headers?: Record<string, string>) => void,
+) {
 
 	if (req.method === "GET" && (url === "/" || url === "/index.html")) {
 		// 前端已迁至 web/（Vite 客户端），这里只做入口跳转；旧单文件聊天页（public/index.html）已下线
@@ -327,16 +347,26 @@ const server = createServer(async (req, res) => {
 		const running = [...sessionsByKey.values()]
 			.filter((e) => e.email === user!.email && e.session.isStreaming)
 			.map((e) => e.sessionFile);
+		// 置顶合并（meta 按文件名存）：置顶组按置顶时间倒序在前，其余按修改时间倒序
+		const meta = await readSessionMeta(user!.email);
+		const pinnedAtOf = (p: string) => meta[basename(p)]?.pinnedAt ?? 0;
 		return json(200, {
 			current: (activeKeyByUser.get(user!.email) ? sessionsByKey.get(activeKeyByUser.get(user!.email)!) : undefined)?.sessionFile ?? null,
 			running,
 			sessions: list
-				.sort((a, b) => b.modified.getTime() - a.modified.getTime())
+				.sort((a, b) => {
+					const pa = pinnedAtOf(a.path) > 0;
+					const pb = pinnedAtOf(b.path) > 0;
+					if (pa !== pb) return pa ? -1 : 1;
+					if (pa && pb) return pinnedAtOf(b.path) - pinnedAtOf(a.path);
+					return b.modified.getTime() - a.modified.getTime();
+				})
 				.map((s) => ({
 					path: s.path,
 					name: s.name ?? s.firstMessage.slice(0, 40),
 					modified: s.modified.toISOString(),
 					messageCount: s.messageCount,
+					pinned: pinnedAtOf(s.path) > 0,
 				})),
 		});
 	}
@@ -354,13 +384,11 @@ const server = createServer(async (req, res) => {
 			path = String(JSON.parse(await readBody(req)).path ?? "");
 		} catch {}
 		// 路径必须落在当前用户自己的会话目录内（防越权打开他人会话）
-		const dir = userSessionDir(user!.email);
-		if (!path.startsWith(dir.replaceAll("\\", "/")) && !path.startsWith(dir)) {
-			return json(400, { error: "会话路径非法" });
-		}
+		const resolved = resolveUserSessionPath(user!.email, path);
+		if (!resolved) return json(400, { error: "会话路径非法" });
 		try {
 			// 旧会话若在生成中则转入后台继续跑；目标会话若后台仍在生成，running 告知前端显示"生成中"
-			const entry = await getOrCreateEntry(user!.email, SessionManager.open(path, dir, process.cwd()));
+			const entry = await getOrCreateEntry(user!.email, SessionManager.open(resolved.file, resolved.dir, process.cwd()));
 			setActiveEntry(user!.email, entry);
 			return json(200, {
 				ok: true,
@@ -370,6 +398,55 @@ const server = createServer(async (req, res) => {
 			});
 		} catch (err) {
 			return json(400, { error: `打开会话失败: ${err instanceof Error ? err.message : String(err)}` });
+		}
+	}
+
+	// ---- 会话操作（「···」菜单）：重命名 / 置顶 / 删除；路径校验同 open ----
+	if (req.method === "POST" && (url === "/api/sessions/rename" || url === "/api/sessions/pin" || url === "/api/sessions/delete")) {
+		let path = "";
+		let name = "";
+		let pinned = false;
+		try {
+			({ path, name, pinned } = JSON.parse(await readBody(req)));
+		} catch {}
+		const resolved = resolveUserSessionPath(user!.email, String(path ?? ""));
+		if (!resolved) return json(400, { error: "会话路径非法" });
+		// 活跃实例与文件两套状态：内存中存在则经同一 manager 写（免并发追加），否则直接操作文件
+		const key = sessionKeyOf(user!.email, resolved.file);
+		const entry = sessionsByKey.get(key);
+
+		try {
+			if (url === "/api/sessions/rename") {
+				// SDK 自动清洗换行；空名=清除自定义名（列表回落首条消息，SDK 原生语义）
+				const clean = String(name ?? "").trim().slice(0, 100);
+				if (entry) entry.session.sessionManager.appendSessionInfo(clean);
+				else SessionManager.open(resolved.file, resolved.dir, process.cwd()).appendSessionInfo(clean);
+				broadcastTo(user!.email, { type: "sessions-changed", sid: resolved.file });
+				return json(200, { ok: true, name: clean });
+			}
+
+			if (url === "/api/sessions/pin") {
+				const meta = await readSessionMeta(user!.email);
+				const fileKey = basename(resolved.file);
+				if (pinned) meta[fileKey] = { pinned: true, pinnedAt: Date.now() };
+				else delete meta[fileKey];
+				await writeSessionMeta(user!.email, meta);
+				return json(200, { ok: true, pinned });
+			}
+
+			// delete：正在生成（含后台）的会话拒绝删除；先回收实例（释放浏览器 Context）再删文件与 meta
+			if (entry?.session.isStreaming) return json(409, { error: "会话正在生成中，等完成后再删" });
+			if (entry) disposeEntry(entry, true);
+			activeKeyByUser.delete(user!.email); // 活跃指针失效，下次访问惰性新建
+			await rm(resolved.file, { force: true });
+			const meta = await readSessionMeta(user!.email);
+			delete meta[basename(resolved.file)];
+			await writeSessionMeta(user!.email, meta);
+			broadcastTo(user!.email, { type: "sessions-changed", sid: resolved.file });
+			return json(200, { ok: true });
+		} catch (err) {
+			// 文件不存在/损坏（SessionManager.open 校验 header）等：报错给前端而非炸进程
+			return json(400, { error: `操作失败: ${err instanceof Error ? err.message : String(err)}` });
 		}
 	}
 
@@ -597,7 +674,7 @@ const server = createServer(async (req, res) => {
 
 	res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
 	res.end("Not Found");
-});
+}
 
 // 端口占用处理：配置了 Google 登录时端口必须固定（redirect_uri 已注册），漂移必然导致
 // redirect_uri_mismatch；未配置 Google 时保持自动漂移（3001-3005）提升可用性

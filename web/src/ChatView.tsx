@@ -512,7 +512,12 @@ export function ChatView() {
 			// 会话路由：后台运行的其它会话事件不入当前视图（其 turn_end 仅触发侧栏刷新）
 			const sid = typeof ev.sid === "string" ? ev.sid : "";
 			if (sid && sidRef.current && sid !== sidRef.current) {
-				if (ev.type === "turn_end") window.dispatchEvent(new Event("sessions-changed"));
+				if (ev.type === "turn_end" || ev.type === "sessions-changed") window.dispatchEvent(new Event("sessions-changed"));
+				return;
+			}
+			// 会话列表变化（重命名/删除）：无论哪个会话触发都刷新侧栏（多标签同步同款）
+			if (ev.type === "sessions-changed") {
+				window.dispatchEvent(new Event("sessions-changed"));
 				return;
 			}
 			// 懒初始化：排队消息触发的新一轮没有 agent_start（无 HTTP 请求挂载），流式事件到达时自建气泡

@@ -169,14 +169,75 @@ function SessionSidebar({ searchRef }: { searchRef: React.RefObject<HTMLInputEle
 	const { sessions, current, running, refresh } = useSessions();
 	const [busy, setBusy] = useState(false);
 	const [query, setQuery] = useState("");
+	// 「···」操作菜单：fixed 定位（sb-tree 有滚动裁剪，absolute 会被剪），点外部关闭
+	const [menu, setMenu] = useState<{ s: SessionItem; x: number; y: number } | null>(null);
+	// 行内重命名：非空提交=改名，清空提交=清除自定义名（回落首条消息），Esc 取消
+	const [renaming, setRenaming] = useState<{ path: string; value: string } | null>(null);
 	// 聊天相关事件后刷新（ChatView/Shell 通过自定义事件通知；新建会话已上提至 Shell）
 	useEffect(() => {
 		const h = () => refresh();
 		window.addEventListener("sessions-changed", h);
 		return () => window.removeEventListener("sessions-changed", h);
 	}, [refresh]);
+	// 菜单打开期间点任意处关闭（菜单自身的点击会 stopPropagation）
+	useEffect(() => {
+		if (!menu) return;
+		const close = () => setMenu(null);
+		window.addEventListener("pointerdown", close);
+		return () => window.removeEventListener("pointerdown", close);
+	}, [menu]);
 
 	const filtered = query.trim() ? sessions.filter((s) => (s.name ?? "").toLowerCase().includes(query.trim().toLowerCase())) : sessions;
+
+	const openSession = async (path: string) => {
+		if (busy) return;
+		setBusy(true);
+		try {
+			const d = await api.openSession(path);
+			window.dispatchEvent(
+				new CustomEvent("session-opened", {
+					detail: { messages: d.messages, running: !!d.running, sid: path, usage: d.usage },
+				}),
+			);
+			refresh();
+		} catch (e) {
+			alert(String(e instanceof Error ? e.message : e));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const submitRename = async () => {
+		if (!renaming) return;
+		const next = renaming.value.trim().slice(0, 100);
+		setRenaming(null);
+		try {
+			await api.renameSession(renaming.path, next);
+			window.dispatchEvent(new Event("sessions-changed"));
+		} catch (e) {
+			alert(String(e instanceof Error ? e.message : e));
+		}
+	};
+
+	const removeSession = async (s: SessionItem) => {
+		if (!window.confirm(`删除会话「${s.name || "(空会话)"}」？该操作不可恢复。`)) return;
+		try {
+			await api.deleteSession(s.path);
+			if (s.path === current) window.dispatchEvent(new Event("new-session-request"));
+			else window.dispatchEvent(new Event("sessions-changed"));
+		} catch (e) {
+			alert(String(e instanceof Error ? e.message : e));
+		}
+	};
+
+	const togglePin = async (s: SessionItem) => {
+		try {
+			await api.pinSession(s.path, !s.pinned);
+			window.dispatchEvent(new Event("sessions-changed"));
+		} catch (e) {
+			alert(String(e instanceof Error ? e.message : e));
+		}
+	};
 
 	return (
 		<div className="sb-workarea">
@@ -189,36 +250,89 @@ function SessionSidebar({ searchRef }: { searchRef: React.RefObject<HTMLInputEle
 						key={s.path}
 						className={"sb-sess" + (s.path === current ? " active" : "")}
 						onClick={async () => {
-							if (busy) return;
-							setBusy(true);
-							try {
-								const d = await api.openSession(s.path);
-								window.dispatchEvent(
-									new CustomEvent("session-opened", {
-										detail: { messages: d.messages, running: !!d.running, sid: s.path, usage: d.usage },
-									}),
-								);
-								refresh();
-							} catch (e) {
-								alert(String(e instanceof Error ? e.message : e));
-							} finally {
-								setBusy(false);
-							}
+							if (renaming?.path === s.path) return;
+							await openSession(s.path);
 						}}
 					>
 						<span className="sb-sess-name">
+							{s.pinned && (
+								<span className="pin-mark" title="已置顶">
+									📌
+								</span>
+							)}
 							{running.includes(s.path) && (
 								<span className="run-dot" title="后台生成中">
 									●
 								</span>
 							)}
-							{s.name || "(空会话)"}
+							{renaming?.path === s.path ? (
+								<input
+									className="rename-input"
+									value={renaming.value}
+									autoFocus
+									onClick={(e) => e.stopPropagation()}
+									onChange={(e) => setRenaming({ path: s.path, value: e.target.value })}
+									onKeyDown={(e) => {
+										if (e.key === "Enter") void submitRename();
+										if (e.key === "Escape") setRenaming(null);
+									}}
+									onBlur={() => void submitRename()}
+								/>
+							) : (
+								s.name || "(空会话)"
+							)}
 						</span>
 						<span className="sb-sess-time">{ago(s.modified)}</span>
+						<button
+							type="button"
+							className="sb-sess-more"
+							title="会话操作"
+							onClick={(e) => {
+								e.stopPropagation();
+								const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+								setMenu({ s, x: r.left, y: r.bottom + 4 });
+							}}
+						>
+							···
+						</button>
 					</div>
 				))}
 				{query.trim() && filtered.length === 0 && <div className="sb-sess-empty">无匹配会话</div>}
 			</div>
+			{menu && (
+				<div className="sess-menu" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>
+					<button
+						type="button"
+						className="sess-menu-item"
+						onClick={() => {
+							void togglePin(menu.s);
+							setMenu(null);
+						}}
+					>
+						📌 {menu.s.pinned ? "取消置顶" : "置顶"}
+					</button>
+					<button
+						type="button"
+						className="sess-menu-item"
+						onClick={() => {
+							setRenaming({ path: menu.s.path, value: menu.s.name ?? "" });
+							setMenu(null);
+						}}
+					>
+						✏️ 重命名
+					</button>
+					<button
+						type="button"
+						className="sess-menu-item danger"
+						onClick={() => {
+							void removeSession(menu.s);
+							setMenu(null);
+						}}
+					>
+						🗑️ 删除
+					</button>
+				</div>
+			)}
 		</div>
 	);
 }

@@ -5,8 +5,8 @@
  * B 方案（任务后台继续）：切换会话不再打断进行中的回合——旧会话若在流式中则留在后台继续跑，
  * 事件全部带 sid（会话文件路径）由前端按活跃会话过滤；后台会话跑完且队列排空后自动回收。
  */
-import { mkdir } from "node:fs/promises";
-import { join, dirname } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServerResponse } from "node:http";
 import {
@@ -59,8 +59,41 @@ export function userSessionDir(email: string) {
 	return join(SESSION_DIR, email.replace(/[^a-zA-Z0-9@._-]/g, "_"));
 }
 
+/** 校验会话路径落在本用户自己的会话目录内（防越权打开/删除他人会话）。
+ * 须以 dir+分隔符 为前缀：裸 startsWith 会放过同前缀目录（如 dir=dev@local 时
+ * 另一用户 dev@localx 的文件也匹配）。非法返回 null，合法返回 {dir, file}。 */
+export function resolveUserSessionPath(email: string, path: string): { dir: string; file: string } | null {
+	const dir = userSessionDir(email);
+	const normDir = dir.replaceAll("\\", "/");
+	const norm = String(path ?? "").replaceAll("\\", "/");
+	if (!norm.startsWith(normDir + "/")) return null;
+	return { dir, file: String(path) };
+}
+
+// ---- 会话侧元数据（置顶等 SDK 不管理的标记）：.pi-sessions/<email>/.meta.json ----
+// key=会话文件名（basename）；.meta.json 不以 .jsonl 结尾，SessionManager.list 不会误扫
+export interface SessionMetaEntry {
+	pinned?: boolean;
+	pinnedAt?: number;
+}
+export type SessionMeta = Record<string, SessionMetaEntry>;
+const META_FILE = ".meta.json";
+
+export async function readSessionMeta(email: string): Promise<SessionMeta> {
+	try {
+		return JSON.parse(await readFile(join(userSessionDir(email), META_FILE), "utf8")) as SessionMeta;
+	} catch {
+		return {};
+	}
+}
+
+export async function writeSessionMeta(email: string, meta: SessionMeta) {
+	await mkdir(userSessionDir(email), { recursive: true });
+	await writeFile(join(userSessionDir(email), META_FILE), JSON.stringify(meta, null, "\t"), "utf8");
+}
+
 /** 回收会话实例（可选连同浏览器 Context；文件已落盘，重开时从文件恢复） */
-function disposeEntry(entry: UserSession, releaseBrowser: boolean) {
+export function disposeEntry(entry: UserSession, releaseBrowser: boolean) {
 	entry.unsubscribe();
 	entry.session.dispose();
 	sessionsByKey.delete(sessionKeyOf(entry.email, entry.sessionFile));
