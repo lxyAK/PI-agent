@@ -157,6 +157,21 @@ def classify(scores: Dict[str, int], bmi: Optional[float] = None) -> Dict:
 
     all_keys = ["brain", "gut", "emotion", "metabolism"]
 
+    # 入参校验：四个维度必须齐全且为 5-25 的整数（每维 5 题、每题 1-5 分）。
+    # 多余维度会被后续排序误当主型，缺失维度会触发 KeyError/IndexError——都在源头拒绝。
+    missing = [k for k in all_keys if k not in scores]
+    if missing:
+        raise ValueError("评分缺少维度：{}（需要 brain/gut/emotion/metabolism 四项俱全）".format("、".join(missing)))
+    extra = [k for k in scores if k not in all_keys]
+    if extra:
+        raise ValueError("出现未知维度：{}（只允许 brain/gut/emotion/metabolism）".format("、".join(map(str, extra))))
+    for k in all_keys:
+        v = scores[k]
+        if not isinstance(v, int) or isinstance(v, bool):
+            raise ValueError("维度 {} 的评分须为整数，收到 {!r}".format(k, v))
+        if not 5 <= v <= 25:
+            raise ValueError("维度 {} 的评分须在 5-25 之间（每维 5 题、每题 1-5 分），收到 {}".format(k, v))
+
     details = {}
     for key in all_keys:
         if key in scores:
@@ -461,6 +476,14 @@ def generate_md_report(result: Dict, patient_name: str = "") -> str:
 
 def main():
     import argparse
+
+    # Windows 默认 GBK 控制台遇 emoji 会 UnicodeEncodeError，改为替换不可编码字符
+    for _s in (sys.stdout, sys.stderr):
+        try:
+            _s.reconfigure(errors="replace")
+        except Exception:
+            pass
+
 
     parser = argparse.ArgumentParser(description="梅奥减重分型评估")
     parser.add_argument("--json", type=str, help="从 JSON 文件读取评分")

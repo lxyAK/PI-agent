@@ -1,11 +1,17 @@
 // 终极复现：加载用户会话完整历史（K2.7 thinking 块 + 图片 toolResult），切 k3 后发最小请求
 // 转录已复制到 tmp，绝不写回用户文件
+// 用法：node --env-file=.env scripts/probe-user-history-k3.mjs <会话jsonl绝对路径>
+//   （历史调试用的个人会话路径不再硬编码，须显式传入，其他环境可复用）
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAgentSession, DefaultResourceLoader, getAgentDir, ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 
-const SRC = "D:/.opensource/pi-sdk-demo/.pi-sessions/qq252549200@gmail.com/2026-08-28T02-26-39-483Z_01a04630-d0fb-7743-b403-ae34013e5f36.jsonl";
+const SRC = process.argv[2];
+if (!SRC || !SRC.endsWith(".jsonl")) {
+	console.error("用法: node --env-file=.env scripts/probe-user-history-k3.mjs <会话jsonl绝对路径>");
+	process.exit(2);
+}
 const dir = await mkdtemp(join(tmpdir(), "pi-k3-repro-"));
 const file = join(dir, "session.jsonl");
 await cp(SRC, file);

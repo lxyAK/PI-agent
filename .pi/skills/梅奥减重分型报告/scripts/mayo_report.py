@@ -13,6 +13,7 @@ PDF 引擎：Edge Headless（Windows 零额外依赖）
   - 打印优先：单栏纸面，干净的 @media print
 """
 
+from html import escape as esc_html
 import json
 import math
 import os
@@ -383,7 +384,7 @@ def generate_html(
             '        <p style="font-size:13px;color:var(--muted);">已减重 <strong style="color:var(--ok);">{} kg</strong>（完成目标 {}%）{}</p>\n'
             '      </section>'
         ).format(week_badge, init_w, curr_w, goal_w, pct, lost, pct,
-                 "。" + trend_note if trend_note else "")
+                 "。" + esc_html(str(trend_note)) if trend_note else "")
         profile_sections.append(section_html)
 
     # 板块2：营养摄入分析
@@ -423,7 +424,7 @@ def generate_html(
 
         if nr:
             nut_note = nut.get("note", "")
-            nut_note_html = '<p style="margin-top:12px;font-size:13px;color:var(--muted);">{}</p>'.format(nut_note) if nut_note else ""
+            nut_note_html = '<p style="margin-top:12px;font-size:13px;color:var(--muted);">{}</p>'.format(esc_html(str(nut_note))) if nut_note else ""
             section_html = (
                 '      <section>\n'
                 '        <h2>营养摄入分析 <span class="badge">最近一周平均</span></h2>\n'
@@ -447,14 +448,14 @@ def generate_html(
             for i, item in enumerate(items):
                 is_done = i < len(done_list) and done_list[i]
                 cls = ' class="done"' if is_done else ""
-                items_html += '            <li{}>{}</li>\n'.format(cls, item)
+                items_html += '            <li{}>{}</li>\n'.format(cls, esc_html(str(item)))
             phase_html = (
                 '        <div class="phase {}">\n'
                 '          <h4>{}</h4>\n'
                 '          <ul class="advice-list">\n'
                 '{}          </ul>\n'
                 '        </div>'
-            ).format(phase_cls, ps.get("title", ""), items_html)
+            ).format(phase_cls, esc_html(str(ps.get("title", ""))), items_html)
             phase_cards.append(phase_html)
         section_html = (
             '      <section>\n'
@@ -500,7 +501,12 @@ def generate_html(
     risk_html = "<br><br>\n            ".join(risk_items)
 
     # BMI 文案
-    bmi_label = "{:.1f}（超重）".format(bmi) if bmi else "未提供"
+    # BMI 分级与 classify 的 bmi_note 阈值保持一致（中国成人标准）
+    if not bmi:
+        bmi_label = "未提供"
+    else:
+        _bmi_grade = "偏瘦" if bmi < 18.5 else "正常" if bmi < 24 else "超重" if bmi < 28 else "肥胖"
+        bmi_label = "{:.1f}（{}）".format(bmi, _bmi_grade)
 
     # 主分型 verdict 配色
     verdict_colors = {
@@ -532,9 +538,10 @@ def generate_html(
     if not gender_age:
         gender_age = "—"
 
+    esc = esc_html
     html = HTML_TEMPLATE.format(
-        patient_name=patient_name or "—",
-        gender_age=gender_age,
+        patient_name=esc(str(patient_name)) if patient_name else "—",
+        gender_age=esc(gender_age),
         bmi_label=bmi_label,
         today=today,
         vc_bg1=vc_bg1, vc_bg2=vc_bg2, vc_border=vc_border, vc_text=vc_text,
@@ -876,6 +883,13 @@ def html_to_pdf(html_path: str, pdf_path: str, edge_path: Optional[str] = None) 
 # ──────────────────────────────────────────────
 
 def main():
+    # Windows 默认 GBK 控制台遇 emoji 会 UnicodeEncodeError，改为替换不可编码字符
+    for _s in (sys.stdout, sys.stderr):
+        try:
+            _s.reconfigure(errors="replace")
+        except Exception:
+            pass
+
     import argparse
 
     parser = argparse.ArgumentParser(description="🏥 梅奥减重分型报告生成器")
