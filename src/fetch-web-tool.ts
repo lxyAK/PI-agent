@@ -21,7 +21,8 @@ const PROXY = process.env.OAUTH_PROXY ?? process.env.HTTPS_PROXY ?? process.env.
 const proxyAgent = PROXY ? new ProxyAgent(PROXY) : undefined;
 
 const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
-turndown.remove(["script", "style", "noscript", "iframe", "svg"]);
+// @types/turndown 的 remove 只认 HTML 标签名，svg 在 SVG 标签表里；运行时同样是 tag 选择器
+turndown.remove(["script", "style", "noscript", "iframe", "svg"] as unknown as Parameters<typeof turndown.remove>[0]);
 
 function textResult(text: string, isError = false) {
 	return {

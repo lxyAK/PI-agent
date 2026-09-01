@@ -2,7 +2,7 @@
  * Web 界面服务器：静态页 + SSE 流式 + 聊天 + 持久化历史会话 + Google OAuth 登录
  *
  * 路由：
- *   GET  /                       聊天页面
+ *   GET  /                       302 到前端（FRONTEND_URL，默认 Vite dev 5173）
  *   GET  /api/auth/google        跳转 Google 授权页
  *   GET  /api/auth/callback      OAuth 回调（换 token、种登录 cookie）
  *   GET  /api/auth/me            当前登录用户
@@ -18,7 +18,7 @@
  * 权限：聊天/会话类接口需登录；/api/skills*、/api/settings* 为后台管理接口，
  *       仅 ADMIN_USERS 名单内的账号（.env 配置）可用，普通用户返回 403
  *
- * 运行：npm run web → http://localhost:3000
+ * 运行：npm run web（后端 API :3000）；前端在 web/ 目录：npm run dev（:5173，/api 代理到本服务）
  */
 import { createServer, type ServerResponse, type IncomingMessage } from "node:http";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -35,6 +35,7 @@ import {
 	ModelRuntime,
 	SessionManager,
 	type AgentSession,
+	type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { erpQuerySalesTool, generateReportTool, OUTPUT_DIR, FILE_EXT_PATTERN, FILE_MIME } from "./report-tools";
 import { fetchWebTool } from "./fetch-web-tool";
@@ -159,7 +160,7 @@ async function buildLoader() {
 	const loader = new DefaultResourceLoader({
 		cwd: process.cwd(),
 		agentDir: getAgentDir(),
-		systemPromptOverride: (base: string) => (customPromptText.trim() ? `${base}\n\n${customPromptText}` : base),
+		systemPromptOverride: (base) => (customPromptText.trim() ? `${base ?? ""}\n\n${customPromptText}` : base),
 		skillsOverride: (cur) => ({
 			skills: cur.skills.filter((s) => !BLOCKED_SKILLS.has(s.name) && !disabledSkills.has(s.name)),
 			diagnostics: cur.diagnostics,
@@ -222,6 +223,11 @@ function sessionKeyOf(email: string, file: string) {
 	return email + "\n" + file;
 }
 
+/** SessionManager.sessionFile 在类型层标记为 private（运行时可读），经此仅取路径字符串 */
+function sessionFileOf(manager: SessionManager): string {
+	return (manager as unknown as { sessionFile?: string }).sessionFile ?? "";
+}
+
 /** 用户专属会话目录（email 仅含 @ . - _ 等文件名安全字符，其余替换） */
 function userSessionDir(email: string) {
 	return join(SESSION_DIR, email.replace(/[^a-zA-Z0-9@._-]/g, "_"));
@@ -247,7 +253,7 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 	const loader = await buildLoader();
 	const imageTools = makeImageTools(email);
 	const fileTools = makeFileTools(email);
-	const sessionFile = manager.sessionFile ?? "";
+	const sessionFile = sessionFileOf(manager);
 	const key = sessionKeyOf(email, sessionFile);
 	const { session } = await createAgentSession({
 		tools: [
@@ -273,6 +279,7 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 		],
 		// 浏览器三件套/图片管线/PPT 渲染均按用户实例化（闭包绑定 email），保证各用户的页面/登录态/素材互不可见；
 		// 浏览器 Context 再按会话隔离（scope=sessionFile）：同一用户多个会话并行跑时不会共用页面互相踩
+		// （SDK 的 customTools 泛型不变，具体工具定义统一断言到宽类型；运行时无差异）
 		customTools: [
 			systemStatusTool,
 			erpQuerySalesTool,
@@ -290,7 +297,7 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 			imageTools.fetchImageTool,
 			fetchWebTool,
 			...makeBrowserTools(email, sessionFile),
-		],
+		] as unknown as ToolDefinition[],
 	resourceLoader: loader,
 	sessionManager: manager,
 	modelRuntime,
@@ -363,7 +370,7 @@ async function createSessionEntry(email: string, manager: SessionManager): Promi
 
 /** 取或建指定会话文件的实例（打开历史会话/切回后台会话共用） */
 async function getOrCreateEntry(email: string, manager: SessionManager) {
-	const file = manager.sessionFile ?? "";
+	const file = sessionFileOf(manager);
 	const key = sessionKeyOf(email, file);
 	const existing = sessionsByKey.get(key);
 	if (existing) return existing;
@@ -372,7 +379,7 @@ async function getOrCreateEntry(email: string, manager: SessionManager) {
 
 /** 技能/提示词配置变更后按原会话文件重建实例（保留对话上下文与浏览器登录态） */
 async function rebuildEntry(email: string, manager: SessionManager) {
-	const file = manager.sessionFile ?? "";
+	const file = sessionFileOf(manager);
 	const existing = sessionsByKey.get(sessionKeyOf(email, file));
 	if (existing) disposeEntry(existing, false);
 	return createSessionEntry(email, manager);
@@ -588,10 +595,9 @@ const server = createServer(async (req, res) => {
 	};
 
 	if (req.method === "GET" && (url === "/" || url === "/index.html")) {
-		const html = await readFile(join(__dirname, "../public/index.html"), "utf8");
-		// 页面是即时读取的，禁用浏览器缓存避免改版后用户看到旧 JS
-		res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-		res.end(html);
+		// 前端已迁至 web/（Vite 客户端），这里只做入口跳转；旧单文件聊天页（public/index.html）已下线
+		res.writeHead(302, { location: FRONTEND_URL });
+		res.end();
 		return;
 	}
 
@@ -883,6 +889,7 @@ const server = createServer(async (req, res) => {
 		// ---- 模型与思考档位（会话级：档位由 SDK 写入会话转录持久；前端 chip 复刻 dsh ModelSelect）----
 		const modelStateOf = (entry: UserSession) => {
 			const cur = entry.session.model;
+			if (!cur) throw new Error("会话没有可用模型"); // 创建会话时必选模型，运行时不可达
 			const models = modelRuntime.getModels(cur.provider);
 			return {
 				model: { id: cur.id, name: models.find((m) => m.id === cur.id)?.name ?? cur.name ?? cur.id },
@@ -907,7 +914,8 @@ const server = createServer(async (req, res) => {
 			} catch {}
 			const entry = await ensureUserSession(user!.email);
 			if (parsed.model !== undefined) {
-				const target = modelRuntime.getModels(entry.session.model.provider).find((m) => m.id === parsed.model);
+				// 会话创建时必选模型，运行时 model 不会为空
+				const target = modelRuntime.getModels(entry.session.model!.provider).find((m) => m.id === parsed.model);
 				if (!target) return json(400, { error: "未知模型" });
 				try {
 					await entry.session.setModel(target);

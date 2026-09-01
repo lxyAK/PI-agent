@@ -83,10 +83,14 @@ async function renderPptx(params: GenerateParams, file: string) {
 	for (const sheet of params.sheets) {
 		const slide = pptx.addSlide();
 		slide.addText(sheet.name, { x: 0.5, y: 0.3, fontSize: 20, bold: true });
-		slide.addTable(
-			[sheet.headers, ...sheet.rows].map((row) => row.map((cell) => String(cell ?? ""))),
-			{ x: 0.5, y: 1.1, w: 9, fontSize: 11, border: { type: "solid", pt: 0.5, color: "CCCCCC" } },
-		);
+		// pptxgenjs 声明要求 TableCell 对象数组，运行时同样接受 string[][]（自动包装）；类型层放行
+		slide.addTable([sheet.headers, ...sheet.rows].map((row) => row.map((cell) => String(cell ?? ""))) as unknown as Parameters<typeof slide.addTable>[0], {
+			x: 0.5,
+			y: 1.1,
+			w: 9,
+			fontSize: 11,
+			border: { type: "solid", pt: 0.5, color: "CCCCCC" },
+		});
 	}
 
 	if (params.insights.length > 0) {
@@ -107,7 +111,7 @@ async function renderPptx(params: GenerateParams, file: string) {
 
 // ---- Word（docx）----
 async function renderDocx(params: GenerateParams, file: string) {
-	const children: Paragraph[] = [new Paragraph({ text: params.title, heading: HeadingLevel.TITLE })];
+	const children: (Paragraph | Table)[] = [new Paragraph({ text: params.title, heading: HeadingLevel.TITLE })];
 	for (const sheet of params.sheets) {
 		children.push(new Paragraph({ text: sheet.name, heading: HeadingLevel.HEADING_1 }));
 		children.push(
@@ -261,7 +265,11 @@ export const generateReportTool = defineTool({
 		'生成报表/文档文件并返回下载地址（/api/files/…）。支持格式：xlsx/pptx（传 sheets+insights 结构化数据）、docx/pdf/html/md/txt（传 content 自由文本，也可混传 sheets）。用户要求生成 PPT、Excel、Word、PDF、网页、Markdown、报告、文档时必须使用本工具，format 传对应格式。你完全有能力生成文件，不要声称没有权限',
 	parameters: Type.Object({
 		taskId: Type.String({ description: "当前任务/会话标识，用于命名文件（可用任意短标识）" }),
-		format: Type.Union(REPORT_FORMATS.map((f) => Type.Literal(f)), { description: "文件格式" }),
+		// 字面量元组保住 tsc 的联合类型推导（.map 写法会退化成 never）
+		format: Type.Union(
+			[Type.Literal("xlsx"), Type.Literal("pptx"), Type.Literal("docx"), Type.Literal("pdf"), Type.Literal("html"), Type.Literal("md"), Type.Literal("txt")],
+			{ description: "文件格式" },
+		),
 		title: Type.String({ description: "文档标题" }),
 		sheets: Type.Optional(
 			Type.Array(
@@ -275,8 +283,9 @@ export const generateReportTool = defineTool({
 		insights: Type.Optional(Type.Array(Type.String(), { description: "业务洞察/结论" })),
 		content: Type.Optional(Type.String({ description: "自由文本内容（docx/pdf/html/md/txt 用；html 可传片段会自动包页面骨架，md/txt 原样保存）" })),
 	}),
-	execute: async (_id, params: GenerateParams) => {
-		const p: GenerateParams = { sheets: [], insights: [], ...params };
+	execute: async (_id, params) => {
+		// 工具入参（sheets/insights 可选）→ 渲染器参数（必填，默认空数组）
+		const p: GenerateParams = { ...params, sheets: params.sheets ?? [], insights: params.insights ?? [] };
 		const filename = `${safeFileId(p.taskId)}-${Date.now().toString(36)}.${p.format}`;
 		const file = join(OUTPUT_DIR, filename);
 		await RENDERERS[p.format](p, file);

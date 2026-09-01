@@ -118,7 +118,7 @@ function runPowershell(script: string): Promise<string> {
 /** COM 导出全页 PNG（串行：COM 不耐并发）；失败返回 null（无 Office 等场景优雅降级为无预览） */
 async function exportSlidePngs(pptxFile: string, outDir: string): Promise<string[] | null> {
 	const prev = exportChain;
-	let release: () => void = () => {};
+	let release: (value?: unknown) => void = () => {};
 	exportChain = new Promise((r) => (release = r));
 	try {
 		await prev;

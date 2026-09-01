@@ -8,7 +8,8 @@
 		"tool": "tsx --env-file-if-exists=.env src/02-custom-tool.ts",
 		"web": "tsx --env-file-if-exists=.env src/04-web-server.ts",
 		"erp": "tsx --env-file-if-exists=.env src/05-erp-work-mode.ts",
-		"report": "tsx --env-file-if-exists=.env src/06-report-server.ts"
+		"report": "tsx --env-file-if-exists=.env src/06-report-server.ts",
+		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
 		"@earendil-works/pi-coding-agent": "*",
@@ -26,7 +27,11 @@
 	},
 	"devDependencies": {
 		"@types/busboy": "^1.5.4",
+		"@types/node": "^26.4.0",
+		"@types/pdfkit": "^0.17.6",
 		"@types/turndown": "^5.0.6",
-		"tsx": "*"
+		"tsx": "*",
+		"typescript": "^7.0.2",
+		"vitest": "^4.1.11"
 	}
 }

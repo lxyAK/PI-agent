@@ -20,6 +20,7 @@
 import { readFile as fsReadFile, writeFile, mkdir, readdir, stat } from "node:fs/promises";
 import { join, dirname, sep, resolve, extname } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Dirent } from "node:fs";
 import {
 	createWriteToolDefinition,
 	createEditToolDefinition,
@@ -200,7 +201,7 @@ export function makeFileTools(email: string) {
 			const walk = async (absDir: string, depth: number, relPrefix: string): Promise<void> => {
 				if (results.length >= limit || depth > 12 || nodes > MAX_NODES) return;
 				if (++nodes > MAX_NODES) return;
-				let entries: string[];
+				let entries: Dirent[];
 				try {
 					entries = await readdir(absDir, { withFileTypes: true });
 				} catch {

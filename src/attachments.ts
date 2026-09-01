@@ -36,7 +36,8 @@ function sanitizeEmail(email: string) {
 /** xlsx → Markdown 表格（多 sheet 顺序拼接） */
 async function xlsxToMarkdown(buf: Buffer): Promise<string> {
 	const wb = new ExcelJS.Workbook();
-	await wb.xlsx.load(buf);
+	// exceljs 的声明用旧版 Buffer 泛型，与 @types/node 26 的 Buffer<ArrayBufferLike> 不兼容（运行时无差异）
+	await wb.xlsx.load(buf as unknown as Parameters<ExcelJS.Xlsx["load"]>[0]);
 	const out: string[] = [];
 	wb.eachSheet((ws) => {
 		out.push(`## Sheet: ${ws.name}`);
@@ -61,7 +62,8 @@ async function extractText(ext: string, buf: Buffer): Promise<[string, string?]>
 	if (TEXT_EXTS.has(ext)) return [buf.toString("utf8")];
 	if (ext === "xlsx") return [await xlsxToMarkdown(buf)];
 	if (ext === "docx") {
-		const r = await mammoth.convertToMarkdown({ buffer: buf });
+		// convertToMarkdown 运行时存在但未收录进类型声明（@types/mammoth 只声明了 convertToHtml 等）
+		const r = await (mammoth as unknown as { convertToMarkdown: (input: { buffer: Buffer }) => Promise<{ value: string }> }).convertToMarkdown({ buffer: buf });
 		return [r.value];
 	}
 	if (ext === "pdf") {
