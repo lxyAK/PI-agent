@@ -10,16 +10,17 @@ src/                          后端（Node + Pi SDK）
   01-ask.ts          最小示例：创建会话 + 流式输出 + prompt
   02-custom-tool.ts  自定义工具：defineTool + 工具白名单 + 工具调用事件
   03-models.ts       列出提供商认证状态和可用模型（无需 key，可先跑）
-  04-web-server.ts   聊天后端：会话持久化 + SSE + Google OAuth + 报表工具
+  04-web-server.ts   聊天后端：路由分发壳（会话/SSE/OAuth/产物下载）
   05-erp-work-mode.ts ERP "work 模式"：任务指令 → agent 自主调用 ERP 工具 → 报告
   06-report-server.ts 报表任务后端：内存队列 + 双 worker + xlsx 生成
   report-tools.ts    共享工具：erp_query_sales + generate_report（xlsx/pptx）
+  server/            04 的业务逻辑模块：sessions（会话/队列/SSE）、skills（技能/提示词）、auth（认证/账号）、helpers
 web/                          前端（React 19 + Vite + TypeScript）
   src/api.ts         API 封装（/api → 聊天后端，/report-api → 报表后端）
   src/Shell.tsx      主框架：侧栏导航 + 会话列表
   src/ChatView.tsx   聊天：流式/思考/工具徽章/文件链接
   src/ReportCenter.tsx 报表任务中心：提交/进度/下载
-public/                       旧版单文件页面（后端直出，已被 web/ 取代，保留作参考）
+public/                       report.html：报表任务中心页面（06-report-server 直出）
 ```
 
 ## 前端（React + Vite）
@@ -72,7 +73,7 @@ npm run models     # ① 无需 key：看认证状态和可用模型
 npm run ask        # ② 最小问答（默认问当前目录文件）
 npm run ask -- "用一句话介绍你自己"   # 自定义问题
 npm run tool       # ③ 演示自定义工具 + 只读工具白名单
-npm run web        # ④ Web 聊天界面，浏览器打开 http://localhost:3000
+npm run web        # ④ Web 聊天后端（API :3000；界面在 web/ 前端，浏览器开 http://localhost:5173）
 npm run erp        # ⑤ ERP work 模式：任务指令 → 自主工具调用 → 报告
 npm run report     # ⑥ 报表任务中心：http://localhost:3100（队列/并发/生成/下载）
 
